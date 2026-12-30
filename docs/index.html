@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>knowledge.engine · a personal agent for your Obsidian vault</title>
+    <meta
+      name="description"
+      content="A personal agent that answers questions from your own Obsidian notes, with citations and a link graph. Runs on a Fly.io Sprite. Built for Fly.io Hack-mas 2026."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='6' fill='%23121110'/><text x='14' y='48' font-family='Impact,sans-serif' font-size='44' font-weight='800' fill='%23faf6f1'>k</text><circle cx='46' cy='44' r='6' fill='%23e93f4c'/></svg>"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Big+Shoulders:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* Same tokens as the app (public/styles.css); dark mode follows the system. */
+      :root {
+        --light: #faf6f1;
+        --surface: #fffdfa;
+        --band: #f1ebe2;
+        --lightgray: #e7e0d5;
+        --gray: #6f6a61;
+        --darkgray: #2f2c29;
+        --dark: #121110;
+        --secondary: #c8293a;
+        --tertiary: #e93f4c;
+        --highlight: #fbe5e5;
+        --pink: #f0a2a2;
+        --sticker-ink: #121110;
+        --brush: #e93f4c;
+        --brush-ink: #121110;
+        --r: 3px;
+        --headerFont: "Big Shoulders", "Arial Narrow", system-ui, sans-serif;
+        --bodyFont: "Literata", Georgia, serif;
+        --codeFont:
+          "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --light: #0a0a0b;
+          --surface: #131316;
+          --band: #101013;
+          --lightgray: #1f2937;
+          --gray: #9ca3af;
+          --darkgray: #d8dbe0;
+          --dark: #f9fafb;
+          --secondary: #7599ff;
+          --tertiary: #4671d7;
+          --highlight: #16213f;
+          --brush: #3362d3;
+          --brush-ink: #ffffff;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--light);
+        color: var(--darkgray);
+        font: 1.05rem/1.7 var(--bodyFont);
+      }
+      a {
+        color: var(--secondary);
+        text-underline-offset: 2px;
+      }
+      code {
+        padding: 0.1em 0.35em;
+        border-radius: var(--r);
+        background: var(--band);
+        font: 0.85em var(--codeFont);
+      }
+      .wrap {
+        max-width: 60rem;
+        margin: 0 auto;
+        padding: 0 1.5rem;
+      }
+      h1,
+      h2,
+      h3 {
+        color: var(--dark);
+        font-family: var(--headerFont);
+        font-weight: 800;
+        line-height: 1.05;
+      }
+      h2 {
+        margin: 0 0 1.25rem;
+        font-size: clamp(2.2rem, 4vw, 3rem);
+      }
+      h3 {
+        margin: 0 0 0.35rem;
+        font-size: 1.5rem;
+      }
+      section {
+        padding: 4rem 0;
+        border-top: 1px solid var(--lightgray);
+      }
+      .label {
+        margin-bottom: 0.5rem;
+        color: var(--secondary);
+        font: 700 1.1rem var(--headerFont);
+        text-transform: lowercase;
+      }
+
+      /* header */
+      header .wrap {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-top: 1.5rem;
+        padding-bottom: 1.5rem;
+      }
+      .brand {
+        color: var(--dark);
+        font: 800 1.8rem/1 var(--headerFont);
+        text-decoration: none;
+      }
+      .brand .dot {
+        color: var(--tertiary);
+      }
+      nav {
+        display: flex;
+        gap: 1.25rem;
+      }
+      nav a {
+        color: var(--gray);
+        font: 700 1.1rem var(--headerFont);
+        text-decoration: none;
+        text-transform: lowercase;
+      }
+      nav a:hover {
+        color: var(--secondary);
+      }
+
+      /* hero */
+      .hero {
+        padding: 3.5rem 0 4.5rem;
+      }
+      .hero h1 {
+        max-width: 14ch;
+        margin: 0 0 1.5rem;
+        font-size: clamp(3.2rem, 8vw, 6rem);
+        line-height: 0.95;
+      }
+      .hero p {
+        max-width: 36rem;
+        margin: 0 0 2rem;
+        font-size: 1.15rem;
+      }
+      .brushed {
+        position: relative;
+        z-index: 0;
+        display: inline-block;
+        white-space: nowrap;
+        color: var(--brush-ink);
+      }
+      .brush {
+        position: absolute;
+        z-index: -1;
+        top: 0.1em;
+        left: -0.1em;
+        width: calc(100% + 0.2em);
+        height: 0.86em;
+        fill: var(--brush);
+        transform: rotate(-1deg);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.5rem 1rem;
+        border: 2px solid var(--dark);
+        border-radius: var(--r);
+        color: var(--dark);
+        font: 700 1.2rem/1.3 var(--headerFont);
+        text-decoration: none;
+        transition:
+          background 0.15s,
+          color 0.15s,
+          border-color 0.15s;
+      }
+      .btn:hover {
+        background: var(--pink);
+        color: var(--sticker-ink);
+      }
+      .btn-primary {
+        background: var(--dark);
+        color: var(--light);
+      }
+      .btn-primary:hover {
+        background: var(--secondary);
+        border-color: var(--secondary);
+        color: #fff;
+      }
+      .stickers {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-top: 2.5rem;
+      }
+      .sticker {
+        padding: 0.35rem 0.8rem;
+        border-radius: var(--r);
+        background: var(--pink);
+        color: var(--sticker-ink);
+        font: 700 1.05rem/1.3 var(--headerFont);
+      }
+
+      /* mock answer: a drawn "screenshot" of the chat */
+      .mock {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr;
+        border: 1.5px solid var(--dark);
+        border-radius: var(--r);
+        background: var(--surface);
+        box-shadow: 6px 6px 0 var(--pink);
+        overflow: hidden;
+      }
+      .mock-chat {
+        padding: 1.5rem;
+      }
+      .mock-q {
+        display: inline-block;
+        margin-bottom: 1rem;
+        padding: 0.5rem 0.8rem;
+        border-radius: var(--r);
+        background: var(--dark);
+        color: var(--light);
+        font: 700 1.15rem/1.3 var(--headerFont);
+      }
+      .mock-steps {
+        margin: 0 0 0.9rem;
+        padding-left: 0.9rem;
+        border-left: 2px solid var(--lightgray);
+        color: var(--gray);
+        font: 0.78rem/1.7 var(--codeFont);
+      }
+      .mock-chat p {
+        margin: 0 0 0.9rem;
+        font-size: 0.98rem;
+      }
+      sup {
+        color: var(--secondary);
+        font: 500 0.72em var(--codeFont);
+      }
+      .mock-sources {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.4rem;
+        padding-top: 0.9rem;
+        border-top: 1px dashed var(--lightgray);
+      }
+      .mock-source {
+        padding: 0.4rem 0.6rem;
+        border: 1.5px solid var(--lightgray);
+        border-radius: var(--r);
+        font-size: 0.75rem;
+        color: var(--gray);
+      }
+      .mock-source b {
+        display: block;
+        color: var(--dark);
+        font: 700 0.95rem var(--headerFont);
+      }
+      .mock-source.on {
+        border-color: var(--dark);
+        background: var(--highlight);
+      }
+      .mock-panel {
+        padding: 1.5rem;
+        background: var(--band);
+        border-left: 1px solid var(--lightgray);
+      }
+      .mock-panel svg {
+        display: block;
+        width: 100%;
+        margin: 0.5rem 0 0.75rem;
+        border: 1.5px solid var(--lightgray);
+        border-radius: var(--r);
+        background: var(--surface);
+      }
+      .mock-panel .edge {
+        stroke: var(--lightgray);
+        stroke-width: 1.5;
+      }
+      .mock-panel .tag-edge {
+        stroke-dasharray: 3 3;
+      }
+      .mock-panel text {
+        fill: var(--darkgray);
+        font: 9px var(--codeFont);
+        paint-order: stroke;
+        stroke: var(--surface);
+        stroke-width: 3px;
+      }
+      .mock-panel pre {
+        margin: 0;
+        padding: 0.75rem;
+        white-space: pre-wrap;
+        border: 1.5px solid var(--dark);
+        border-radius: var(--r);
+        background: var(--surface);
+        font: 0.72rem/1.6 var(--codeFont);
+      }
+
+      /* features, steps */
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+        gap: 1rem;
+      }
+      .card {
+        padding: 1.25rem 1.35rem;
+        border: 1.5px solid var(--lightgray);
+        border-radius: var(--r);
+        background: var(--surface);
+      }
+      .card p {
+        margin: 0;
+        font-size: 0.97rem;
+      }
+      .card .num {
+        color: var(--tertiary);
+        font: 800 2.2rem/1 var(--headerFont);
+      }
+      .flow {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 1.5rem 0 0;
+        font: 0.85rem var(--codeFont);
+      }
+      .flow span {
+        padding: 0.35rem 0.6rem;
+        border: 1.5px solid var(--dark);
+        border-radius: var(--r);
+        background: var(--surface);
+        color: var(--dark);
+      }
+      .flow i {
+        color: var(--tertiary);
+        font-style: normal;
+      }
+
+      /* video */
+      .video {
+        display: grid;
+        place-items: center;
+        aspect-ratio: 16 / 9;
+        border: 3px dashed var(--lightgray);
+        border-radius: var(--r);
+        color: var(--gray);
+        font: 0.9rem var(--codeFont);
+        text-align: center;
+      }
+      .video iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+
+      footer {
+        padding: 2.5rem 0 3rem;
+        border-top: 1px solid var(--lightgray);
+        color: var(--gray);
+        font-size: 0.9rem;
+      }
+
+      @media (max-width: 760px) {
+        .mock {
+          grid-template-columns: 1fr;
+        }
+        .mock-panel {
+          border-left: 0;
+          border-top: 1px solid var(--lightgray);
+        }
+        nav {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <a class="brand" href="#">knowledge<span class="dot">.</span>engine</a>
+        <nav aria-label="Sections">
+          <a href="#features">features</a>
+          <a href="#how">how it works</a>
+          <a href="#demo">demo</a>
+          <a href="https://github.com/sodrooome/knowledge-engine-hackmas"
+            >github</a
+          >
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div class="wrap hero">
+        <div class="label">fly.io hack-mas 2026</div>
+        <h1>
+          A personal agent for your
+          <span class="brushed"
+            ><svg
+              class="brush"
+              viewBox="0 0 200 60"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M6 10 C 40 4, 90 7, 130 5 S 185 3, 196 8 C 199 20, 195 34, 198 46 C 196 54, 190 56, 160 55 C 120 53, 80 57, 40 55 S 8 57, 4 52 C 1 40, 5 26, 2 16 C 2 12, 3 11, 6 10 Z"
+              /></svg
+            >second brain</span
+          >.
+        </h1>
+        <p>
+          Ask questions about your own Obsidian notes. Claude searches your
+          vault, answers with citations to the exact passages, and shows how
+          your notes link together. It runs on a Fly.io Sprite, and every Claude
+          call goes through a Sprites connector.
+        </p>
+        <div class="actions">
+          <a
+            class="btn btn-primary"
+            href="https://github.com/sodrooome/knowledge-engine-hackmas"
+            >View on GitHub</a
+          >
+          <a class="btn" href="#demo">Watch the demo</a>
+        </div>
+        <div class="stickers" aria-label="Example questions">
+          <span class="sticker">How do Raft and the CAP theorem relate?</span>
+          <span class="sticker">Why does idempotency matter?</span>
+          <span class="sticker">Summarize my notes on economic disparity.</span>
+        </div>
+      </div>
+
+      <section aria-labelledby="preview-title">
+        <div class="wrap">
+          <div class="label">what it looks like</div>
+          <h2 id="preview-title">Answers you can check.</h2>
+          <div
+            class="mock"
+            role="img"
+            aria-label="Drawing of the chat: a question, the agent's searches, an answer with citations, source cards, and a side panel with a link graph and the cited passage."
+          >
+            <div class="mock-chat">
+              <div class="mock-q">How do Raft and the CAP theorem relate?</div>
+              <div class="mock-steps">
+                ↳ Searched for “raft majority partition”
+              </div>
+              <p>
+                Raft is a <b>CP</b> system: during a partition, the side without
+                a majority can't elect a leader, so it stops accepting writes
+                instead of returning stale data<sup>[1]</sup>. That's the
+                consistency choice in CAP<sup>[2]</sup>.
+              </p>
+              <div class="mock-sources">
+                <div class="mock-source on">
+                  <b>Consensus with Raft.md</b>Why majorities · L18–22
+                </div>
+                <div class="mock-source">
+                  <b>CAP theorem.md</b>CAP theorem · L5–12
+                </div>
+              </div>
+            </div>
+            <div class="mock-panel">
+              <div class="label">source passage</div>
+              <svg viewBox="0 0 240 130" aria-hidden="true">
+                <line class="edge" x1="120" y1="65" x2="45" y2="35" />
+                <line class="edge" x1="120" y1="65" x2="195" y2="30" />
+                <line class="edge" x1="120" y1="65" x2="190" y2="100" />
+                <line class="edge tag-edge" x1="120" y1="65" x2="55" y2="100" />
+                <circle cx="45" cy="35" r="6" fill="#6f6a61" />
+                <circle cx="195" cy="30" r="6" fill="#6f6a61" />
+                <circle cx="190" cy="100" r="6" fill="#6f6a61" />
+                <circle cx="55" cy="100" r="4" fill="#f0a2a2" />
+                <circle cx="120" cy="65" r="9" fill="var(--tertiary)" />
+                <text x="45" y="52" text-anchor="middle">CAP theorem</text>
+                <text x="195" y="47" text-anchor="middle">Chaos eng.</text>
+                <text x="190" y="117" text-anchor="middle">Property tests</text>
+                <text x="55" y="117" text-anchor="middle">#algorithms</text>
+                <text x="120" y="85" text-anchor="middle">Raft</text>
+              </svg>
+              <pre>
+Any two majorities overlap in at least one node, so a new leader always knows every committed entry.</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" aria-labelledby="features-title">
+        <div class="wrap">
+          <div class="label">features</div>
+          <h2 id="features-title">What it does</h2>
+          <div class="grid">
+            <div class="card">
+              <h3>Searches like an agent</h3>
+              <p>
+                It searches once, then Claude can run follow-up searches on its
+                own when the first excerpts aren't enough.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Cites every claim</h3>
+              <p>
+                Answers point to <code>[n]</code> sources. Click one to read the
+                exact passage, with its file, heading, and line numbers.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Shows the links</h3>
+              <p>
+                An Obsidian-style graph of each cited note:
+                <code>[[wikilinks]]</code>, backlinks, and <code>#tags</code>,
+                fullscreen with a click.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Your notes, right away</h3>
+              <p>
+                Upload or drag in <code>.md</code> files. They're indexed in
+                seconds, and you can view or delete them anytime.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Runs on a Sprite</h3>
+              <p>
+                The app is a supervised service on a Fly.io Sprite. Claude calls
+                go through the Sprites Anthropic connector, so no API key lives
+                on the machine.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Also in the terminal</h3>
+              <p>
+                The same vault search is an MCP tool, so Claude Code on the
+                Sprite can search your notes too.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="how" aria-labelledby="how-title">
+        <div class="wrap">
+          <div class="label">how it works</div>
+          <h2 id="how-title">Three steps to your first answer</h2>
+          <div class="grid">
+            <div class="card">
+              <div class="num">1</div>
+              <h3>Open the app</h3>
+              <p>A short onboarding shows up while your index is empty.</p>
+            </div>
+            <div class="card">
+              <div class="num">2</div>
+              <h3>Upload notes</h3>
+              <p>
+                Pick Markdown files from your vault, or index the whole vault
+                with <code>make index</code>.
+              </p>
+            </div>
+            <div class="card">
+              <div class="num">3</div>
+              <h3>Ask</h3>
+              <p>
+                Ask anything. The answer streams in with citations you can
+                click.
+              </p>
+            </div>
+          </div>
+          <div class="flow" aria-label="Pipeline">
+            <span>Obsidian .md</span><i>→</i><span>chunk + embed</span><i>→</i
+            ><span>LanceDB</span><i>→</i><span>search_notes tool</span><i>→</i
+            ><span>Claude via Sprites connector</span><i>→</i
+            ><span>answer + citations</span>
+          </div>
+          <p>
+            Built on
+            <a href="https://github.com/sodrooome/knowledge-engine"
+              >knowledge-engine</a
+            >, my RAG library for Obsidian vaults (from npm). Everything in
+            <a href="https://github.com/sodrooome/knowledge-engine-hackmas"
+              >this repo</a
+            >
+            was built during Hack-mas.
+          </p>
+        </div>
+      </section>
+
+      <section id="demo" aria-labelledby="demo-title">
+        <div class="wrap">
+          <div class="label">demo</div>
+          <h2 id="demo-title">See it run</h2>
+          <!-- TODO: replace this placeholder with the demo video embed, e.g.
+               <iframe src="https://www.youtube-nocookie.com/embed/VIDEO_ID" title="knowledge.engine demo" allowfullscreen></iframe> -->
+          <div class="video">Demo video coming soon.</div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        Built for
+        <a href="https://fly.io/hackmas/">Fly.io Hack-mas 2026</a> ·
+        <a href="https://github.com/sodrooome/knowledge-engine-hackmas"
+          >Source on GitHub</a
+        >
+      </div>
+    </footer>
+  </body>
+</html>
