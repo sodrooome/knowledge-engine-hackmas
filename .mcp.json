@@ -2,7 +2,10 @@
   "mcpServers": {
     "knowledge-engine": {
       "command": "node",
-      "args": ["--env-file=.env", "node_modules/knowledge-engine/dist/mcp-server.js"]
+      "args": [
+        "--env-file=.env",
+        "node_modules/knowledge-engine/dist/mcp-server.js"
+      ]
     }
   }
 }

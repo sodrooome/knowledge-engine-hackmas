@@ -6,15 +6,22 @@
     "index": "node --env-file=.env node_modules/knowledge-engine/dist/index-cli.js",
     "query": "node --env-file=.env node_modules/knowledge-engine/dist/query-cli.js",
     "mcp-server": "node --env-file=.env node_modules/knowledge-engine/dist/mcp-server.js",
-    "agent": "set -a && . ./.env && set +a && claude"
+    "agent": "set -a && . ./.env && set +a && claude",
+    "start": "node --env-file=.env server.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "license": "MIT",
   "type": "module",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "knowledge-engine": "^0.1.2"
   },
   "private": true,
   "engines": {
     "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
   }
 }
