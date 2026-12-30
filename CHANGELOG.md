@@ -2,6 +2,20 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-30
+
+### Fixed
+
+- **Tables in answers:** Markdown tables (often used by Thinker mode) were shown as raw `|` pipes. They now render as real tables, with column alignment and with formatting and citations inside cells.
+
+### Added
+
+- **Landing page:**
+  - Fly.io palette and "built for Fly.io" logo chips
+  - an architecture diagram (Mermaid)
+  - a demo GIF recorded on the demo vault
+- **README:** the architecture diagram and "Built for Fly.io Hack-mas" and "Runs on Sprites" badges.
+
 ## [0.1.0] - 2026-12-30
 
 First release, built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/): a personal agent for your Obsidian vault, running on a Fly.io Sprite. Built on [`knowledge-engine`](https://github.com/sodrooome/knowledge-engine) (from npm).
@@ -49,4 +63,5 @@ First release, built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/): a pers
 - Changing the embedding model starts a new, empty index.
 - Running `make index` after editing a note keeps the old version's index entries (a `knowledge-engine` bug). Uploads aren't affected.
 
+[0.1.1]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/sodrooome/knowledge-engine-hackmas/releases/tag/v0.1.0
