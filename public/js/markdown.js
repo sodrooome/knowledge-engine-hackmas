@@ -1,10 +1,11 @@
 // Minimal Markdown renderer for Claude's answers. Builds DOM nodes directly (never innerHTML),
 // so model output can't inject HTML. Handles what answers actually use:
-//   blocks: paragraphs, # headings, - / 1. lists (nested by indent), > quotes, ``` code, ---
+//   blocks: paragraphs, # headings, - / 1. lists (nested by indent), > quotes, ``` code, ---,
+//           and | tables | (GitHub style, with :--: alignment)
 //   inline: **bold**, *italic*, `code`, [text](https://…), and [n] citations via a callback.
 // It re-renders the whole text on every streamed chunk, so unclosed syntax just shows as text
 // until it closes.
-// ponytail: subset only (no tables/images); swap in a full parser if answers start needing them.
+// ponytail: subset only (no images, no nested blocks in table cells); swap in a full parser if needed.
 import { el } from "./dom.js";
 
 const FENCE = /^\s*```/;
@@ -12,6 +13,24 @@ const HEADING = /^(#{1,6})\s+(.*)$/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+// Table separator row, e.g. |---|:---:|--:|
+const TABLE_SEP = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
+
+/** A table starts at a row containing "|" followed by a separator row. */
+const isTableStart = (lines, i) =>
+  lines[i].includes("|") &&
+  i + 1 < lines.length &&
+  lines[i + 1].includes("-") &&
+  TABLE_SEP.test(lines[i + 1]);
+
+/** "| a | b |" -> ["a", "b"]; "\|" stays a literal pipe. */
+const tableCells = (line) =>
+  line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/(?<!\\)\|$/, "")
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim().replace(/\\\|/g, "|"));
 
 const indentOf = (line) => line.match(/^\s*/)[0].length;
 const isBlockStart = (line) =>
@@ -61,6 +80,8 @@ export function renderMarkdown(text, cite) {
       const quote = el("blockquote");
       quote.append(renderMarkdown(quoted.join("\n"), cite));
       out.append(quote);
+    } else if (isTableStart(lines, i)) {
+      i = renderTable(lines, i, out, cite);
     } else if (LIST_ITEM.test(line)) {
       i = renderList(lines, i, out, cite);
     } else {
@@ -68,7 +89,8 @@ export function renderMarkdown(text, cite) {
       while (
         i < lines.length &&
         lines[i].trim() !== "" &&
-        !isBlockStart(lines[i])
+        !isBlockStart(lines[i]) &&
+        !isTableStart(lines, i)
       )
         para.push(lines[i++].trim());
       const p = el("p");
@@ -77,6 +99,42 @@ export function renderMarkdown(text, cite) {
     }
   }
   return out;
+}
+
+/** Render the table starting at lines[start]; returns the index after it. */
+function renderTable(lines, start, out, cite) {
+  const header = tableCells(lines[start]);
+  const align = tableCells(lines[start + 1]).map((c) =>
+    c.startsWith(":") && c.endsWith(":")
+      ? "center"
+      : c.endsWith(":")
+        ? "right"
+        : null,
+  );
+  const row = (cells, tag) => {
+    const tr = el("tr");
+    header.forEach((_, col) => {
+      const cell = el(tag);
+      if (align[col]) cell.style.textAlign = align[col];
+      cell.append(inline(cells[col] ?? "", cite));
+      tr.append(cell);
+    });
+    return tr;
+  };
+
+  const thead = el("thead");
+  thead.append(row(header, "th"));
+  const tbody = el("tbody");
+  let i = start + 2;
+  while (i < lines.length && lines[i].trim() !== "" && lines[i].includes("|"))
+    tbody.append(row(tableCells(lines[i++]), "td"));
+
+  const table = el("table");
+  table.append(thead, tbody);
+  const wrap = el("div", "table-wrap"); // scrolls sideways on narrow screens
+  wrap.append(table);
+  out.append(wrap);
+  return i;
 }
 
 /** Render the list starting at lines[start]; returns the index after it. */

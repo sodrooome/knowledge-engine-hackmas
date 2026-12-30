@@ -433,6 +433,35 @@ nav {
   border: 0;
   border-top: 1px dashed var(--lightgray);
 }
+.a .text .table-wrap {
+  margin: 0 0 0.9rem;
+  overflow-x: auto;
+  border: 1.5px solid var(--lightgray);
+  border-radius: var(--r);
+}
+.a .text table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+.a .text th,
+.a .text td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--lightgray);
+  text-align: left;
+  vertical-align: top;
+}
+.a .text th {
+  background: var(--band);
+  color: var(--dark);
+  font: 700 1.05rem/1.25 var(--headerFont);
+}
+.a .text tbody tr:last-child td {
+  border-bottom: 0;
+}
+.a .text tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--band) 45%, transparent);
+}
 .a .text a {
   color: var(--secondary);
   text-underline-offset: 2px;
