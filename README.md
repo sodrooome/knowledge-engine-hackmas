@@ -1,30 +1,76 @@
 # knowledge-engine-hackmas
 
-A personal agent that answers questions from my Obsidian vault, with citations.
-It runs on a [Fly.io Sprite](https://fly.io/sprites/), and the agent's Claude calls go through a Sprites connector, so the Anthropic key never sits on the machine.
-Built for [Hack-mas 2026](https://fly.io/hackmas/).
+A personal agent for your Obsidian vault: ask a question, and Claude answers from your own notes with citations you can click. It runs on a [Fly.io Sprite](https://fly.io/sprites/), and every Claude call goes through a Sprites connector. Built for [Hack-mas 2026](https://fly.io/hackmas/).
 
-## What's new here vs. what's reused
+## Features
 
-- **Reused:** [`knowledge-engine`](https://github.com/sodrooome/knowledge-engine), my existing library
-  (markdown parsing, chunking, embeddings, LanceDB store, MCP `search_vault` tool), installed from npm.
-- **Built during Hack-mas (this repo):** running it on a Sprite, routing the agent's Claude calls through
-  the Fly.io Anthropic connector, and wiring Claude Code on the Sprite into a personal agent over the vault.
+- **Agent search:** the app searches once, then Claude may run up to 4 follow-up searches before answering.
+- **Citations:** answers cite `[n]` sources. Click one to see the passage, file, heading, and lines.
+- **Link graph (experimental):** an Obsidian-style graph of each cited note (`[[links]]`, backlinks, `#tags`).
+- **Notes:** upload (or drag in) `.md` files, then view or delete them. They're searchable right away.
+- **Onboarding** when the index is empty, a stop button, Markdown answers, and dark mode.
+- **Terminal agent:** Claude Code on the Sprite gets the same search as an MCP tool (`make agent`).
+
+**Reused:** [`knowledge-engine`](https://github.com/sodrooome/knowledge-engine), my library from npm (parsing, chunking, embeddings, LanceDB, MCP tool). **Built during Hack-mas:** everything in this repo.
 
 ## Run it on a Sprite
 
-1. In the Fly.io dashboard: **Sprites → Connectors → Add connector** (Anthropic). Access policy:
-   name prefix `prod-flyio-hackmas`, label `env:production`. Name the Sprite to match.
-2. On the Sprite:
+Requires Node.js 20+ and an [OpenRouter](https://openrouter.ai/) key for embeddings (Anthropic has no embeddings API).
 
+1. **Connector:** in Fly.io, go to **Sprites -&gt; Connectors -&gt; Add connector -&gt; Anthropic**. Set the access policy to name prefix `prod-flyio-hackmas` and label `env:production`. The Sprite must match both.
+2. **Install:**
    ```bash
-   git clone <this repo> && cd knowledge-engine-hackmas
-   npm ci
-   cp .env.example .env              # connector base URL + embedding key
-   # put your vault at ./vault (git clone, rsync, ...)
-   npm run index -- ./vault
-   npm run query -- "When have I written about eventual consistency?"
+   git clone https://github.com/sodrooome/knowledge-engine-hackmas.git && cd knowledge-engine-hackmas
+   make install
+   cp .env.example .env    # connector base URL + OpenRouter key
    ```
+3. **Index your vault** (at `./vault`): `make index`
+4. **Start the service:** `make service-register`, then open `https://chat--<sprite>--default--<org>.sprites.app/`.
 
-3. Start the agent: `npm run agent`. It runs Claude Code with the connector env, and Claude Code picks up
-   `.mcp.json`, which gives it the `search_vault` tool.
+> Keep that URL private (the default). The app has no login of its own.
+
+After pulling new code: `make install && make service-restart`.
+
+## Run locally
+
+The connector only works inside the Sprite, so locally use your own Claude credentials:
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+grep -v '^ANTHROPIC_' .env | sed 's/^NODE_ENV=.*/NODE_ENV=development/' > .env.local
+make demo        # indexes demo-vault/ and serves http://localhost:3000
+```
+
+`make` uses `.env.local` when it exists, otherwise `.env`. `demo-vault/` holds 12 linked sample notes (distributed systems, testing, economics, this project).
+
+## Configuration
+
+See `.env.example`.
+
+| Variable                                  | What it does                                                           |
+| ----------------------------------------- | ---------------------------------------------------------------------- |
+| `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY` | Sprite only: the connector URL and the placeholder key `sprites`       |
+| `EMBEDDING_API_KEY`                       | OpenRouter key (required)                                              |
+| `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`   | Default: OpenRouter, `google/gemini-embedding-001`                     |
+| `LANCEDB_PATH`                            | Index location, e.g. `./data/lancedb`                                  |
+| `VAULT_PATH`                              | Vault folder (default `./vault`). Uploads go to `$VAULT_PATH/uploads/` |
+| `NODE_ENV`, `LOG_LEVEL`                   | `production` logs JSON lines. Levels: `debug`, `info`, `warn`, `error` |
+
+Run `make` to list all targets (`index`, `query`, `serve`, `demo`, `agent`, `check`, `format`, `service-*`). Logs never include question text, note contents, or keys.
+
+## API
+
+| Method & path                    | Purpose                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------ |
+| `POST /api/ask`                  | Ask. Streams NDJSON events: `sources`, `search`, `text`, `error`, `done` |
+| `GET`/`POST /api/notes`          | List uploaded notes, or upload `{ name, content }`                       |
+| `GET`/`DELETE /api/notes/<name>` | Read a note, or delete it and its index entries                          |
+| `GET /api/graph?path=&depth=`    | Link graph of a vault note (depth 1 or 2)                                |
+| `GET /api/suggestions`           | Example questions from recent note titles                                |
+| `GET /api/status`                | Number of indexed chunks                                                 |
+
+## Known limits
+
+- No built-in login: keep the Sprite URL private.
+- Embeddings still use an OpenRouter key on the machine.
+- Running `make index` after editing a note keeps the old version's entries (a `knowledge-engine` bug). Uploads aren't affected.
