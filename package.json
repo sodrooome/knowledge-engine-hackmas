@@ -1,0 +1,20 @@
+{
+  "name": "knowledge-engine-hackmas",
+  "version": "0.1.0",
+  "description": "Personal agent over an Obsidian vault, running on a Fly.io Sprite (Hack-mas 2026)",
+  "scripts": {
+    "index": "node --env-file=.env node_modules/knowledge-engine/dist/index-cli.js",
+    "query": "node --env-file=.env node_modules/knowledge-engine/dist/query-cli.js",
+    "mcp-server": "node --env-file=.env node_modules/knowledge-engine/dist/mcp-server.js",
+    "agent": "set -a && . ./.env && set +a && claude"
+  },
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "knowledge-engine": "^0.1.2"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
