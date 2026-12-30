@@ -1,5 +1,7 @@
 # knowledge-engine-hackmas
 
+[![Built for Fly.io Hack-mas 2026](https://img.shields.io/badge/Built%20for-Fly.io%20Hack--mas%202026-5046e4?logo=flydotio&logoColor=white)](https://fly.io/hackmas/) [![Runs on a Fly.io Sprite](https://img.shields.io/badge/Runs%20on-Sprites-996bec?logo=flydotio&logoColor=white)](https://fly.io/sprites/)
+
 A personal agent for your Obsidian vault: ask a question, and Claude answers from your own notes with citations you can click. It runs on a [Fly.io Sprite](https://fly.io/sprites/), and every Claude call goes through a Sprites connector. Built for [Hack-mas 2026](https://fly.io/hackmas/).
 
 ## Features
@@ -14,6 +16,36 @@ A personal agent for your Obsidian vault: ask a question, and Claude answers fro
 - **Terminal agent:** Claude Code on the Sprite gets the same search as an MCP tool (`make agent`).
 
 **Reused:** [`knowledge-engine`](https://github.com/sodrooome/knowledge-engine), my library from npm (parsing, chunking, embeddings, LanceDB, MCP tool). **Built during Hack-mas:** everything in this repo.
+
+## Architecture
+
+```mermaid
+flowchart TB
+  user(["You, in the browser"])
+
+  subgraph sprite["Fly.io Sprite"]
+    chat["server.mjs<br/>chat service"]
+    ke["knowledge-engine<br/>parse · chunk · embed"]
+    db[("LanceDB<br/>vector index")]
+    vault[/"Obsidian vault<br/>.md notes"/]
+    cc["Claude Code<br/>search_vault (MCP)"]
+  end
+
+  gw{{"Sprites connector<br/>Anthropic gateway"}}
+  claude["Claude Opus 5.6<br/>agent loop"]
+  emb["Embedding API<br/>OpenRouter or your key"]
+
+  user -- "question → streamed answer + citations" --> chat
+  vault -- "index / upload" --> ke
+  ke -- "vectors" --> db
+  ke <--> emb
+  chat -- "messages + tools" --> gw
+  gw --> claude
+  claude -. "search_notes · read_note · ask_user" .-> chat
+  chat -- "semantic search" --> db
+  chat -- "read whole note" --> vault
+  cc --> db
+```
 
 ## Run it on a Sprite
 
