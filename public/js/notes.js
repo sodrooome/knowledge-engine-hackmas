@@ -131,10 +131,12 @@ export async function uploadFiles(files, { input, label } = {}) {
 }
 
 export function initNotes() {
-  document.getElementById("notes-open").addEventListener("click", () => {
-    refresh();
-    dialog.showModal();
-  });
+  // Header "notes" link and the composer's "+" both open the dialog.
+  for (const id of ["notes-open", "add-notes"])
+    document.getElementById(id).addEventListener("click", () => {
+      refresh();
+      dialog.showModal();
+    });
   document
     .getElementById("notes-close")
     .addEventListener("click", () => dialog.close());

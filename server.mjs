@@ -2,7 +2,7 @@
 // through the Fly.io Sprites connector (ANTHROPIC_BASE_URL + placeholder key from .env).
 import http from "node:http";
 import { randomUUID } from "node:crypto";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import {
   mkdir,
   readFile,
@@ -11,7 +11,15 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { basename, extname, join, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  extname,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
 import { bootstrapRag } from "knowledge-engine";
@@ -24,6 +32,10 @@ import {
   extractFrontmatter,
   hashString,
 } from "knowledge-engine/dist/utils/index.js";
+import {
+  createOpenAICompatibleEmbedding,
+  probeDimensions,
+} from "knowledge-engine/dist/embedding/index.js";
 import { log } from "./logger.mjs";
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -32,7 +44,6 @@ const TOP_K = 6;
 const MAX_BODY = 256 * 1024;
 const MAX_UPLOAD = 2 * 1024 * 1024; // per note
 const MAX_TURNS = 20;
-const MAX_SEARCHES = 4; // extra searches Claude may run per question
 const VAULT_DIR = resolve(process.env.VAULT_PATH ?? "./vault");
 const UPLOAD_DIR = join(VAULT_DIR, "uploads");
 
@@ -53,10 +64,42 @@ staticFiles.set("/", join(PUBLIC_DIR, "index.html"));
 const client = new Anthropic();
 let runtimePromise; // bootstrapped on first use (probes the embedding API)
 
+// Profile: name, about, vault habits, avatar, and an optional own embedding key (BYOK).
+// Kept on the Sprite's disk next to the index; the key is never sent back to the browser.
+const PROFILE_PATH = resolve(process.env.PROFILE_PATH ?? "./data/profile.json");
+const EMPTY_PROFILE = {
+  name: "",
+  about: "",
+  vaultNotes: "",
+  avatar: null,
+  embedding: null, // { baseUrl, model, apiKey } overrides EMBEDDING_* from .env
+};
+let profile = { ...EMPTY_PROFILE };
+try {
+  profile = {
+    ...EMPTY_PROFILE,
+    ...JSON.parse(readFileSync(PROFILE_PATH, "utf8")),
+  };
+} catch (err) {
+  if (err.code !== "ENOENT")
+    log.warn("profile unreadable, using defaults", { err });
+}
+
+/** Env for the RAG runtime: .env values, overridden by the profile's own embedding settings. */
+function ragEnv(embedding = profile.embedding) {
+  if (!embedding) return process.env;
+  return {
+    ...process.env,
+    EMBEDDING_BASE_URL: embedding.baseUrl,
+    EMBEDDING_MODEL: embedding.model,
+    EMBEDDING_API_KEY: embedding.apiKey,
+  };
+}
+
 function getRuntime() {
   runtimePromise ??= (async () => {
     const started = performance.now();
-    const rt = await bootstrapRag();
+    const rt = await bootstrapRag({ env: ragEnv() });
     log.info("rag runtime ready", {
       embeddingModel: rt.provider.model,
       dimensions: rt.dimensions,
@@ -101,6 +144,77 @@ const SEARCH_TOOL = {
   strict: true,
   eager_input_streaming: true,
 };
+
+const READ_NOTE_TOOL = {
+  name: "read_note",
+  description:
+    "Read a whole note from the vault, by its path (as shown in excerpts, e.g. 'testing/Chaos engineering.md') " +
+    "or by its name as written in a [[wikilink]] (e.g. 'Chaos engineering'). Returns the note as a new numbered " +
+    "excerpt to cite as [n]. Use it when an excerpt is cut off or when following a [[link]] looks useful.",
+  input_schema: {
+    type: "object",
+    properties: {
+      note: {
+        type: "string",
+        description: "Vault path or wikilink name of the note.",
+      },
+    },
+    required: ["note"],
+    additionalProperties: false,
+  },
+  strict: true,
+  eager_input_streaming: true,
+};
+
+const ASK_USER_TOOL = {
+  name: "ask_user",
+  description:
+    "Ask the user one short clarifying question, with 2 to 4 short answer options they can click. " +
+    "This ends your turn; their choice arrives as their next message. Only use it when the question is " +
+    "ambiguous in a way that changes the answer (e.g. it could mean two different notes or topics), never " +
+    "for things the notes already answer.",
+  input_schema: {
+    type: "object",
+    properties: {
+      question: { type: "string", description: "The question to ask." },
+      options: {
+        type: "array",
+        items: { type: "string" },
+        description: "2 to 4 short answers the user can pick from.",
+      },
+    },
+    required: ["question", "options"],
+    additionalProperties: false,
+  },
+  strict: true,
+  eager_input_streaming: true,
+};
+
+const THINKER_SYSTEM = `${SYSTEM}
+
+Thinker mode: the user wants a thorough answer. Explore before answering: search from a few angles, use
+read_note to read whole notes when excerpts are cut off, and follow [[wikilinks]] that look relevant. Connect
+ideas across notes and say how they relate. If the question is ambiguous in a way that changes the answer,
+call ask_user first instead of guessing.`;
+
+/** Per-mode settings. Default stays fast; Thinker thinks longer, explores more, and may ask back. */
+const MODES = {
+  default: {
+    effort: "medium",
+    maxSteps: 4, // follow-up tool calls (searches) per question
+    system: SYSTEM,
+    tools: [SEARCH_TOOL],
+    thinking: undefined, // adaptive, nothing shown
+  },
+  thinker: {
+    effort: "high",
+    maxSteps: 10, // searches + note reads
+    system: THINKER_SYSTEM,
+    tools: [SEARCH_TOOL, READ_NOTE_TOOL, ASK_USER_TOOL],
+    thinking: { type: "adaptive", display: "summarized" }, // streamed to the "thinking" block
+  },
+};
+const MAX_NOTE_CHARS = 12000;
 
 function readJson(req, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
@@ -170,22 +284,45 @@ async function searchNotes(runtime, query, sources, seen) {
   return { fresh, repeats };
 }
 
+/** Find a vault note by path or [[wikilink]] name; returns its vault-relative path or null. */
+async function findNote(ref) {
+  const wanted = ref
+    .trim()
+    .replace(/^\[\[|\]\]$/g, "")
+    .replace(/[#|].*$/, "")
+    .replace(/\.md$/i, "")
+    .toLowerCase();
+  const paths = (await vaultFiles())
+    .map((abs) => relative(VAULT_DIR, abs).split(sep).join("/"))
+    .sort();
+  return (
+    paths.find((p) => p.replace(/\.md$/i, "").toLowerCase() === wanted) ??
+    paths.find(
+      (p) => basename(p).replace(/\.md$/i, "").toLowerCase() === wanted,
+    ) ??
+    null
+  );
+}
+
 /**
  * Answer one question as a small agent loop: search once up front, then let Claude call
- * search_notes for more (up to MAX_SEARCHES) before it writes the answer.
- * Streams NDJSON events: sources, search, text, error.
+ * tools (up to mode.maxSteps) before it writes the answer. Thinker mode adds read_note and
+ * ask_user, and streams thinking summaries.
+ * Streams NDJSON events: sources, search, read, thinking, clarify, text, error.
  */
-async function ask(history, send, rlog, signal) {
+async function ask(history, send, rlog, signal, modeName) {
+  const mode = MODES[modeName];
   const started = performance.now();
   const runtime = await getRuntime();
   const question = history.at(-1).content;
   const sources = [];
-  const seen = new Map();
+  const seen = new Map(); // chunk id or "note:<path>" -> source number
 
   const first = await searchNotes(runtime, question, sources, seen);
   send({ type: "sources", sources: first.fresh });
   // Question and query text stay out of the logs; lengths are enough to debug with.
   rlog.debug("retrieved", {
+    mode: modeName,
     questionChars: question.length,
     hits: first.fresh.length,
     ms: since(started),
@@ -200,31 +337,10 @@ async function ask(history, send, rlog, signal) {
     },
   ];
 
-  let searches = 0;
-  async function runTool(block) {
-    const reply = (content, isError = false) => ({
-      type: "tool_result",
-      tool_use_id: block.id,
-      content,
-      ...(isError && { is_error: true }),
-    });
-    // Streamed tool input isn't validated by the API (eager_input_streaming), so check it here.
-    const query = block.input?.query;
-    if (
-      block.name !== SEARCH_TOOL.name ||
-      typeof query !== "string" ||
-      !query.trim() ||
-      query.length > 500
-    )
-      return reply(
-        "Invalid input: expected { query: non-empty string }.",
-        true,
-      );
-    if (searches >= MAX_SEARCHES)
-      return reply(
-        "Search limit reached for this question. Answer now with the excerpts you have.",
-      );
-    searches++;
+  let steps = 0;
+  let clarified = false;
+
+  async function search(query, reply) {
     send({ type: "search", query });
     const { fresh, repeats } = await searchNotes(runtime, query, sources, seen);
     send({ type: "sources", sources: fresh });
@@ -245,33 +361,106 @@ async function ask(history, send, rlog, signal) {
     );
   }
 
+  async function readNote(ref, reply) {
+    const path = await findNote(ref);
+    if (!path) return reply(`No note named "${ref}" in the vault.`, true);
+    const key = `note:${path}`;
+    if (seen.has(key))
+      return reply(`You already read this note: [${seen.get(key)}].`);
+    const content = await readFile(join(VAULT_DIR, path), "utf8");
+    const text =
+      content.length > MAX_NOTE_CHARS
+        ? `${content.slice(0, MAX_NOTE_CHARS)}\n… (cut off)`
+        : content;
+    const source = {
+      n: sources.length + 1,
+      path,
+      heading: "(whole note)",
+      startLine: 1,
+      endLine: text.split("\n").length,
+      text,
+    };
+    seen.set(key, source.n);
+    sources.push(source);
+    send({ type: "read", path });
+    send({ type: "sources", sources: [source] });
+    rlog.debug("read note", { chars: text.length });
+    return reply(formatSource(source));
+  }
+
+  async function runTool(block) {
+    const reply = (content, isError = false) => ({
+      type: "tool_result",
+      tool_use_id: block.id,
+      content,
+      ...(isError && { is_error: true }),
+    });
+    // Streamed tool input isn't validated by the API (eager_input_streaming), so check it here.
+    const input = block.input ?? {};
+    const text = (v) =>
+      typeof v === "string" && v.trim() !== "" && v.length <= 500;
+    if (!mode.tools.some((t) => t.name === block.name))
+      return reply(`Unknown tool: ${block.name}.`, true);
+    if (steps >= mode.maxSteps)
+      return reply(
+        "Step limit reached for this question. Answer now with the excerpts you have.",
+      );
+    steps++;
+    if (block.name === SEARCH_TOOL.name) {
+      if (!text(input.query))
+        return reply("Invalid input: expected { query: string }.", true);
+      return search(input.query, reply);
+    }
+    if (!text(input.note))
+      return reply("Invalid input: expected { note: string }.", true);
+    return readNote(input.note, reply);
+  }
+
+  /** ask_user ends the turn: show the question with clickable options. Returns false if invalid. */
+  function askUser(input) {
+    const options = Array.isArray(input?.options)
+      ? input.options
+          .filter((o) => typeof o === "string" && o.trim())
+          .map((o) => o.trim().slice(0, 120))
+          .slice(0, 4)
+      : [];
+    if (typeof input?.question !== "string" || !input.question.trim())
+      return false;
+    send({ type: "clarify", question: input.question.trim(), options });
+    return true;
+  }
+
   const claudeStarted = performance.now();
   let firstTokenMs;
   let inputTokens = 0;
   let outputTokens = 0;
   let final;
-  // One more turn than searches, so Claude can always answer after its last search.
-  for (let turn = 0; turn <= MAX_SEARCHES + 1; turn++) {
+  // One more turn than steps, so Claude can always answer after its last tool call.
+  for (let turn = 0; turn <= mode.maxSteps + 1; turn++) {
     const stream = client.beta.messages.stream(
       {
         model: MODEL,
         max_tokens: 64000,
-        output_config: { effort: "medium" },
+        output_config: { effort: mode.effort },
+        ...(mode.thinking && { thinking: mode.thinking }),
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
-        system: SYSTEM,
-        tools: [SEARCH_TOOL],
+        system: mode.system + profilePrompt(),
+        tools: mode.tools,
         messages,
       },
       { signal },
     );
     for await (const event of stream) {
-      if (
-        event.type === "content_block_delta" &&
-        event.delta.type === "text_delta"
-      ) {
+      if (event.type !== "content_block_delta") continue;
+      if (event.delta.type === "text_delta") {
         firstTokenMs ??= since(claudeStarted);
         send({ type: "text", text: event.delta.text });
+      } else if (
+        event.delta.type === "thinking_delta" &&
+        event.delta.thinking
+      ) {
+        send({ type: "thinking", text: event.delta.thinking });
       }
     }
     final = await stream.finalMessage();
@@ -279,33 +468,55 @@ async function ask(history, send, rlog, signal) {
     outputTokens += final.usage.output_tokens;
     // Run tools only on a tool_use stop (a refusal or fallback can leave a partial call behind).
     if (final.stop_reason !== "tool_use") break;
+    const calls = final.content.filter((b) => b.type === "tool_use");
+    const question = calls.find((b) => b.name === ASK_USER_TOOL.name);
+    if (
+      question &&
+      mode.tools.includes(ASK_USER_TOOL) &&
+      askUser(question.input)
+    ) {
+      clarified = true; // the user's pick comes back as their next message
+      break;
+    }
     messages.push({ role: "assistant", content: final.content }); // unchanged: keeps thinking blocks valid
     const results = [];
-    for (const block of final.content)
-      if (block.type === "tool_use") results.push(await runTool(block));
+    for (const block of calls)
+      results.push(
+        block === question
+          ? {
+              type: "tool_result",
+              tool_use_id: block.id,
+              content: "Invalid input: expected { question, options }.",
+              is_error: true,
+            }
+          : await runTool(block),
+      );
     messages.push({ role: "user", content: results });
   }
 
   const fields = {
+    mode: modeName,
     model: final.model, // differs from MODEL when a fallback answered
-    stopReason: final.stop_reason,
+    stopReason: clarified ? "ask_user" : final.stop_reason,
     turns: history.length,
-    searches,
+    steps,
     sources: sources.length,
     inputTokens,
     outputTokens,
     firstTokenMs,
     ms: since(started),
   };
-  if (final.stop_reason === "refusal") {
+  if (clarified) {
+    rlog.info("asked user", fields);
+  } else if (final.stop_reason === "refusal") {
     rlog.warn("answer refused", fields);
     send({ type: "error", message: "Claude declined to answer this one." });
   } else if (final.stop_reason === "schema_enforcement_failed") {
     rlog.warn("answer failed schema", fields);
     send({ type: "error", message: "Something went wrong. Please ask again." });
   } else if (final.stop_reason === "tool_use") {
-    rlog.warn("too many searches", fields);
-    send({ type: "error", message: "Stopped after too many searches." });
+    rlog.warn("too many steps", fields);
+    send({ type: "error", message: "Stopped after too many steps." });
   } else {
     rlog.info("answered", fields);
   }
@@ -639,6 +850,8 @@ async function handleAsk(req, res, rlog) {
     throw new HttpError(400, e.message);
   }
   if (!validHistory(body?.history)) throw new HttpError(400, "Invalid history");
+  const mode = body.mode ?? "default";
+  if (!Object.hasOwn(MODES, mode)) throw new HttpError(400, "Invalid mode");
 
   // The browser's Stop button closes the request; abort Claude's stream when that happens.
   const controller = new AbortController();
@@ -655,7 +868,7 @@ async function handleAsk(req, res, rlog) {
     if (!res.destroyed) res.write(JSON.stringify(event) + "\n");
   };
   try {
-    await ask(body.history, send, rlog, controller.signal);
+    await ask(body.history, send, rlog, controller.signal, mode);
   } catch (e) {
     if (controller.signal.aborted) {
       rlog.info("ask stopped by client");
@@ -671,6 +884,151 @@ async function handleAsk(req, res, rlog) {
   res.end();
 }
 
+/** What the agent knows about the user, appended to the system prompt. */
+function profilePrompt() {
+  const parts = [
+    profile.name && `Name: ${profile.name}`,
+    profile.about && `About them: ${profile.about}`,
+    profile.vaultNotes &&
+      `How they organize their vault: ${profile.vaultNotes}`,
+  ].filter(Boolean);
+  return parts.length
+    ? `\n\nAbout the user (from their profile; use it to personalize, address them by name when natural):\n<profile>\n${parts.join("\n")}\n</profile>`
+    : "";
+}
+
+/** The profile as the browser sees it: everything except the key, which is reduced to a hint. */
+function publicProfile() {
+  const { embedding, ...rest } = profile;
+  return {
+    ...rest,
+    embedding: {
+      own: Boolean(embedding),
+      baseUrl: embedding?.baseUrl ?? process.env.EMBEDDING_BASE_URL ?? "",
+      model: embedding?.model ?? process.env.EMBEDDING_MODEL ?? "",
+      keyHint: embedding ? `…${embedding.apiKey.slice(-4)}` : null,
+    },
+  };
+}
+
+const AVATAR = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const textField = (v, max) => typeof v === "string" && v.length <= max;
+
+/** Validate own-key embedding settings; an empty key means "keep the saved one". */
+function ownEmbedding(e) {
+  const apiKey =
+    (typeof e?.apiKey === "string" && e.apiKey.trim()) ||
+    profile.embedding?.apiKey;
+  let url;
+  try {
+    url = new URL(e?.baseUrl);
+  } catch {
+    throw new HttpError(400, "The embedding base URL isn't a valid URL.");
+  }
+  if (
+    !/^https?:$/.test(url.protocol) ||
+    !textField(e.model, 200) ||
+    !e.model.trim()
+  )
+    throw new HttpError(400, "Enter an http(s) base URL and a model name.");
+  if (!textField(apiKey, 500) || !apiKey)
+    throw new HttpError(400, "Enter your embedding API key.");
+  return { baseUrl: e.baseUrl.trim(), model: e.model.trim(), apiKey };
+}
+
+/** "Test connection": one small embedding request with the given settings; nothing is saved. */
+async function handleEmbeddingTest(req, res, rlog) {
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    throw new HttpError(400, e.message);
+  }
+  const embedding = ownEmbedding(body);
+  const t = performance.now();
+  try {
+    const provider = createOpenAICompatibleEmbedding(embedding);
+    const dimensions = await probeDimensions(provider);
+    rlog.info("embedding test passed", { dimensions, ms: since(t) });
+    sendJson(res, 200, {
+      ok: true,
+      model: embedding.model,
+      dimensions,
+      ms: since(t),
+    });
+  } catch (err) {
+    rlog.warn("embedding test failed", { err });
+    throw new HttpError(400, `Connection failed: ${err.message}`);
+  }
+}
+
+async function handleProfile(req, res, rlog) {
+  if (req.method === "GET") return sendJson(res, 200, publicProfile());
+  if (req.method !== "PUT") throw new HttpError(405, "Method not allowed.");
+  let body;
+  try {
+    body = await readJson(req, 512 * 1024);
+  } catch (e) {
+    throw new HttpError(400, e.message);
+  }
+  if (
+    !textField(body?.name, 80) ||
+    !textField(body.about, 1000) ||
+    !textField(body.vaultNotes, 2000)
+  )
+    throw new HttpError(400, "Name, about, or vault notes are too long.");
+  if (!body.name.trim()) throw new HttpError(400, "Your name is required.");
+  if (
+    body.avatar !== null &&
+    !(textField(body.avatar, 300_000) && AVATAR.test(body.avatar))
+  )
+    throw new HttpError(400, "The photo must be a PNG, JPEG, or WebP image.");
+
+  // Embedding (BYOK): "env" = use .env; "own" = baseUrl + model + key (key optional if unchanged).
+  let embedding = profile.embedding;
+  const e = body.embedding;
+  if (e?.use === "env") {
+    embedding = null;
+  } else if (e?.use === "own") {
+    embedding = ownEmbedding(e);
+  }
+
+  // A changed key or model is checked before saving: the probe makes one small embedding call.
+  const embeddingChanged =
+    JSON.stringify(embedding) !== JSON.stringify(profile.embedding);
+  let next;
+  if (embeddingChanged) {
+    try {
+      next = await bootstrapRag({ env: ragEnv(embedding) });
+    } catch (err) {
+      rlog.warn("embedding check failed", { err });
+      throw new HttpError(400, `Embedding check failed: ${err.message}`);
+    }
+  }
+
+  profile = {
+    name: body.name.trim(),
+    about: body.about.trim(),
+    vaultNotes: body.vaultNotes.trim(),
+    avatar: body.avatar,
+    embedding,
+  };
+  await mkdir(dirname(PROFILE_PATH), { recursive: true });
+  await writeFile(PROFILE_PATH, JSON.stringify(profile, null, 2), {
+    mode: 0o600,
+  });
+  if (next) {
+    runtimePromise = Promise.resolve(next); // new provider (and per-model table) from now on
+    log.info("embedding settings changed", {
+      own: Boolean(embedding),
+      embeddingModel: next.provider.model,
+      dimensions: next.dimensions,
+    });
+  }
+  rlog.info("profile saved", { embeddingChanged });
+  sendJson(res, 200, publicProfile());
+}
+
 async function route(req, res, rlog) {
   const { pathname } = new URL(req.url, "http://localhost");
 
@@ -682,6 +1040,16 @@ async function route(req, res, rlog) {
     });
     return res.end(await readFile(file));
   }
+  if (pathname === "/profile" && req.method === "GET") {
+    res.writeHead(200, {
+      "content-type": CONTENT_TYPES[".html"],
+      "cache-control": "no-cache",
+    });
+    return res.end(await readFile(join(PUBLIC_DIR, "profile.html")));
+  }
+  if (pathname === "/api/profile") return handleProfile(req, res, rlog);
+  if (pathname === "/api/profile/embedding-test" && req.method === "POST")
+    return handleEmbeddingTest(req, res, rlog);
   if (pathname === "/api/ask" && req.method === "POST")
     return handleAsk(req, res, rlog);
   if (pathname === "/api/graph" && req.method === "GET") {

@@ -61,6 +61,14 @@
               />
             </svg>
           </button>
+          <a
+            class="avatar avatar-sm"
+            id="nav-avatar"
+            href="/profile"
+            aria-label="Your profile"
+            title="Your profile"
+            >?</a
+          >
         </nav>
       </header>
       <div id="log" aria-live="polite">
@@ -142,43 +150,78 @@
         </section>
       </div>
       <form id="ask-form">
-        <textarea
-          id="question"
-          rows="2"
-          placeholder="When have I written about eventual consistency?"
-          aria-label="Question"
-        ></textarea>
-        <button
-          class="ask"
-          type="submit"
-          aria-label="Send"
-          title="Send"
-          disabled
-        >
-          <svg
-            class="icon-send"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M22 2 11 13" />
-            <path d="M22 2 15 22l-4-9-9-4 20-7z" />
-          </svg>
-          <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true">
-            <rect
-              x="6"
-              y="6"
-              width="12"
-              height="12"
-              rx="1.5"
-              fill="currentColor"
-            />
-          </svg>
-        </button>
+        <!-- one composer box: question on top, toolbar (+, mode, send) below -->
+        <div class="composer">
+          <textarea
+            id="question"
+            rows="2"
+            placeholder="When have I written about eventual consistency?"
+            aria-label="Question"
+          ></textarea>
+          <div class="composer-bar">
+            <button
+              class="add-notes"
+              id="add-notes"
+              type="button"
+              aria-label="Add notes"
+              title="Add notes"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+            <fieldset class="mode" aria-describedby="mode-hint">
+              <legend class="visually-hidden">Answer mode</legend>
+              <label
+                ><input type="radio" name="mode" value="default" checked />
+                Default</label
+              >
+              <label
+                ><input type="radio" name="mode" value="thinker" />
+                Thinker</label
+              >
+            </fieldset>
+            <span class="mode-hint" id="mode-hint">Quick answer</span>
+            <button
+              class="ask"
+              type="submit"
+              aria-label="Send"
+              title="Send"
+              disabled
+            >
+              <svg
+                class="icon-send"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M22 2 11 13" />
+                <path d="M22 2 15 22l-4-9-9-4 20-7z" />
+              </svg>
+              <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true">
+                <rect
+                  x="6"
+                  y="6"
+                  width="12"
+                  height="12"
+                  rx="1.5"
+                  fill="currentColor"
+                />
+              </svg>
+            </button>
+          </div>
+        </div>
       </form>
     </main>
     <aside id="passage" aria-label="Passage">
