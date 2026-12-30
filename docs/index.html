@@ -10,7 +10,7 @@
     />
     <link
       rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='6' fill='%23121110'/><text x='14' y='48' font-family='Impact,sans-serif' font-size='44' font-weight='800' fill='%23faf6f1'>k</text><circle cx='46' cy='44' r='6' fill='%23e93f4c'/></svg>"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='6' fill='%23121110'/><text x='14' y='48' font-family='Impact,sans-serif' font-size='44' font-weight='800' fill='%23faf6f1'>k</text><circle cx='46' cy='44' r='6' fill='%237b5ce9'/></svg>"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -28,13 +28,17 @@
         --gray: #6f6a61;
         --darkgray: #2f2c29;
         --dark: #121110;
-        --secondary: #c8293a;
-        --tertiary: #e93f4c;
-        --highlight: #fbe5e5;
-        --pink: #f0a2a2;
-        --sticker-ink: #121110;
-        --brush: #e93f4c;
-        --brush-ink: #121110;
+        /* Fly.io palette, from the logo gradient: #5046e4 → #996bec → #ba7bf0 */
+        --fly-1: #5046e4;
+        --fly-2: #996bec;
+        --fly-3: #ba7bf0;
+        --secondary: #5046e4;
+        --tertiary: #7b5ce9;
+        --highlight: #ece8fd;
+        --pink: #cbbdf8; /* offset shadows, stickers */
+        --sticker-ink: #1b1640;
+        --brush-ink: #ffffff;
+        --chip: #1b1640; /* dark chip behind the white fly.io wordmark */
         --r: 3px;
         --headerFont: "Big Shoulders", "Arial Narrow", system-ui, sans-serif;
         --bodyFont: "Literata", Georgia, serif;
@@ -51,11 +55,13 @@
           --gray: #9ca3af;
           --darkgray: #d8dbe0;
           --dark: #f9fafb;
-          --secondary: #7599ff;
-          --tertiary: #4671d7;
-          --highlight: #16213f;
-          --brush: #3362d3;
+          --secondary: #ba7bf0;
+          --tertiary: #996bec;
+          --highlight: #1d1840;
+          --pink: #6d55d8;
+          --sticker-ink: #ffffff;
           --brush-ink: #ffffff;
+          --chip: #1d1840;
         }
       }
 
@@ -108,6 +114,52 @@
         color: var(--secondary);
         font: 700 1.1rem var(--headerFont);
         text-transform: lowercase;
+      }
+
+      /* Fly.io attribution: the white wordmark always sits on a dark chip */
+      .fly-chip,
+      .fly-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        border-radius: 999px;
+        background: var(--chip);
+        color: #e9e4ff;
+        text-decoration: none;
+        transition: box-shadow 0.15s;
+      }
+      .fly-chip {
+        padding: 0.3rem 0.75rem;
+        font: 500 0.72rem var(--codeFont);
+        white-space: nowrap;
+      }
+      header .fly-chip {
+        margin-right: auto; /* sits next to the wordmark; nav stays right */
+      }
+      @media (max-width: 760px) {
+        header .fly-chip {
+          display: none; /* the hero badge already says it */
+        }
+      }
+      .fly-chip img {
+        height: 18px;
+        width: auto;
+      }
+      .fly-badge {
+        margin-bottom: 1.5rem;
+        padding: 0.45rem 1rem 0.45rem 0.8rem;
+        font: 700 1.05rem var(--headerFont);
+        border: 1.5px solid var(--fly-2);
+      }
+      .fly-badge img {
+        height: 22px;
+        width: auto;
+        padding-right: 0.6rem;
+        border-right: 1px solid rgb(255 255 255 / 0.25);
+      }
+      .fly-chip:hover,
+      .fly-badge:hover {
+        box-shadow: 0 0 0 3px var(--pink);
       }
 
       /* header */
@@ -170,7 +222,7 @@
         left: -0.1em;
         width: calc(100% + 0.2em);
         height: 0.86em;
-        fill: var(--brush);
+        fill: url(#fly-gradient);
         transform: rotate(-1deg);
       }
       .actions {
@@ -198,13 +250,15 @@
         color: var(--sticker-ink);
       }
       .btn-primary {
-        background: var(--dark);
-        color: var(--light);
+        border-color: transparent;
+        background: linear-gradient(90deg, var(--fly-1), var(--fly-2));
+        color: #fff;
       }
       .btn-primary:hover {
-        background: var(--secondary);
-        border-color: var(--secondary);
+        border-color: transparent;
+        background: linear-gradient(90deg, var(--fly-1), var(--fly-3));
         color: #fff;
+        box-shadow: 4px 4px 0 var(--pink);
       }
       .stickers {
         display: flex;
@@ -337,27 +391,58 @@
         color: var(--tertiary);
         font: 800 2.2rem/1 var(--headerFont);
       }
-      .flow {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.5rem;
-        margin: 1.5rem 0 0;
-        font: 0.85rem var(--codeFont);
-      }
-      .flow span {
-        padding: 0.35rem 0.6rem;
+      /* architecture diagram (Mermaid, themed from the page tokens) */
+      .arch {
+        margin: 2rem 0 1.5rem;
+        padding: 1.5rem;
         border: 1.5px solid var(--dark);
         border-radius: var(--r);
         background: var(--surface);
-        color: var(--dark);
+        box-shadow: 6px 6px 0 var(--pink);
+        overflow-x: auto;
       }
-      .flow i {
-        color: var(--tertiary);
-        font-style: normal;
+      .arch pre.mermaid {
+        margin: 0;
+        background: none;
+        text-align: center;
+        font: 0.8rem/1.5 var(--codeFont);
+        color: var(--gray);
+      }
+      /* hide the source text until Mermaid has drawn it */
+      .arch pre.mermaid:not([data-processed]) {
+        visibility: hidden;
+        min-height: 20rem;
+      }
+      /* Mermaid's nodes use a "label" class too; keep the section-label style off them */
+      .arch .label {
+        margin: 0;
+        color: inherit;
+        font: inherit;
+        text-transform: none;
+      }
+      .arch figcaption {
+        margin-top: 1rem;
+        color: var(--gray);
+        font: 0.8rem var(--codeFont);
       }
 
       /* video */
+      .demo {
+        margin: 0;
+      }
+      .demo img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 1.5px solid var(--dark);
+        border-radius: var(--r);
+        box-shadow: 6px 6px 0 var(--pink);
+      }
+      .demo figcaption {
+        margin-top: 0.9rem;
+        color: var(--gray);
+        font: 0.8rem var(--codeFont);
+      }
       .video {
         display: grid;
         place-items: center;
@@ -399,6 +484,13 @@
     <header>
       <div class="wrap">
         <a class="brand" href="#">knowledge<span class="dot">.</span>engine</a>
+        <a
+          class="fly-chip"
+          href="https://fly.io/hackmas/"
+          title="Fly.io Hack-mas 2026"
+          ><span>built for</span>
+          <img src="fly-logo.svg" alt="Fly.io" width="68" height="20"
+        /></a>
         <nav aria-label="Sections">
           <a href="#features">features</a>
           <a href="#how">how it works</a>
@@ -412,7 +504,11 @@
 
     <main>
       <div class="wrap hero">
-        <div class="label">fly.io hack-mas 2026</div>
+        <a class="fly-badge" href="https://fly.io/hackmas/"
+          ><img src="fly-logo.svg" alt="Fly.io" width="82" height="24" /><span
+            >Hack-mas 2026 entry · runs on a Sprite</span
+          ></a
+        >
         <h1>
           A personal agent for your
           <span class="brushed"
@@ -422,6 +518,13 @@
               preserveAspectRatio="none"
               aria-hidden="true"
             >
+              <defs>
+                <linearGradient id="fly-gradient" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0" stop-color="#5046e4" />
+                  <stop offset="0.55" stop-color="#996bec" />
+                  <stop offset="1" stop-color="#ba7bf0" />
+                </linearGradient>
+              </defs>
               <path
                 d="M6 10 C 40 4, 90 7, 130 5 S 185 3, 196 8 C 199 20, 195 34, 198 46 C 196 54, 190 56, 160 55 C 120 53, 80 57, 40 55 S 8 57, 4 52 C 1 40, 5 26, 2 16 C 2 12, 3 11, 6 10 Z"
               /></svg
@@ -485,10 +588,10 @@
                 <line class="edge" x1="120" y1="65" x2="195" y2="30" />
                 <line class="edge" x1="120" y1="65" x2="190" y2="100" />
                 <line class="edge tag-edge" x1="120" y1="65" x2="55" y2="100" />
-                <circle cx="45" cy="35" r="6" fill="#6f6a61" />
-                <circle cx="195" cy="30" r="6" fill="#6f6a61" />
-                <circle cx="190" cy="100" r="6" fill="#6f6a61" />
-                <circle cx="55" cy="100" r="4" fill="#f0a2a2" />
+                <circle cx="45" cy="35" r="6" fill="var(--gray)" />
+                <circle cx="195" cy="30" r="6" fill="var(--gray)" />
+                <circle cx="190" cy="100" r="6" fill="var(--gray)" />
+                <circle cx="55" cy="100" r="4" fill="var(--pink)" />
                 <circle cx="120" cy="65" r="9" fill="var(--tertiary)" />
                 <text x="45" y="52" text-anchor="middle">CAP theorem</text>
                 <text x="195" y="47" text-anchor="middle">Chaos eng.</text>
@@ -583,12 +686,43 @@ Any two majorities overlap in at least one node, so a new leader always knows ev
               </p>
             </div>
           </div>
-          <div class="flow" aria-label="Pipeline">
-            <span>Obsidian .md</span><i>→</i><span>chunk + embed</span><i>→</i
-            ><span>LanceDB</span><i>→</i><span>search_notes tool</span><i>→</i
-            ><span>Claude via Sprites connector</span><i>→</i
-            ><span>answer + citations</span>
-          </div>
+          <figure class="arch">
+            <pre
+              class="mermaid"
+              aria-label="Architecture: the browser talks to server.mjs on a Fly.io Sprite. On the Sprite, knowledge-engine indexes the Obsidian vault into LanceDB using an embedding API. server.mjs sends messages and tools to Claude through the Sprites Anthropic connector; Claude calls back with search_notes, read_note, and ask_user, which the server answers from LanceDB and the vault. Claude Code on the Sprite searches the same index through MCP."
+            >
+flowchart TB
+  user(["You, in the browser"])
+
+  subgraph sprite["Fly.io Sprite"]
+    chat["server.mjs<br/>chat service"]
+    ke["knowledge-engine<br/>parse · chunk · embed"]
+    db[("LanceDB<br/>vector index")]
+    vault[/"Obsidian vault<br/>.md notes"/]
+    cc["Claude Code<br/>search_vault (MCP)"]
+  end
+
+  gw{{"Sprites connector<br/>Anthropic gateway"}}
+  claude["Claude Opus 5.6<br/>agent loop"]
+  emb["Embedding API<br/>OpenRouter or your key"]
+
+  user -- "question → streamed answer + citations" --> chat
+  vault -- "index / upload" --> ke
+  ke -- "vectors" --> db
+  ke <--> emb
+  chat -- "messages + tools" --> gw
+  gw --> claude
+  claude -. "search_notes · read_note · ask_user" .-> chat
+  chat -- "semantic search" --> db
+  chat -- "read whole note" --> vault
+  cc --> db
+            </pre>
+            <figcaption>
+              Everything except Claude and the embedding API runs on the Sprite.
+              Claude never sees your vault directly: it asks the server for
+              excerpts with tool calls.
+            </figcaption>
+          </figure>
           <p>
             Built on
             <a href="https://github.com/sodrooome/knowledge-engine"
@@ -606,21 +740,64 @@ Any two majorities overlap in at least one node, so a new leader always knows ev
         <div class="wrap">
           <div class="label">demo</div>
           <h2 id="demo-title">See it run</h2>
-          <!-- TODO: replace this placeholder with the demo video embed, e.g.
+          <!-- Recorded locally on demo-vault/. A narrated video can go below it later, e.g.
                <iframe src="https://www.youtube-nocookie.com/embed/VIDEO_ID" title="knowledge.engine demo" allowfullscreen></iframe> -->
-          <div class="video">Demo video coming soon.</div>
+          <figure class="demo">
+            <img
+              src="demo.gif"
+              width="1568"
+              height="739"
+              loading="lazy"
+              alt="Demo: asking how Raft and the CAP theorem relate, the answer streaming in with citations, a citation's hover card, the passage and link graph in the side panel, the graph fullscreen with 2 hops, then a Thinker-mode follow-up that reads notes and searches on its own."
+            />
+            <figcaption>
+              Default mode answer → citation card → passage and graph → 2-hop
+              graph → Thinker mode reading and searching on its own. Recorded on
+              the demo vault.
+            </figcaption>
+          </figure>
         </div>
       </section>
     </main>
 
     <footer>
       <div class="wrap">
-        Built for
-        <a href="https://fly.io/hackmas/">Fly.io Hack-mas 2026</a> ·
+        <a class="fly-chip" href="https://fly.io/hackmas/"
+          ><span>built for</span>
+          <img src="fly-logo.svg" alt="Fly.io" width="68" height="20" /><span
+            >hack-mas 2026</span
+          ></a
+        >
+        ·
         <a href="https://github.com/sodrooome/knowledge-engine-hackmas"
           >Source on GitHub</a
         >
       </div>
     </footer>
+    <!-- Mermaid draws the architecture diagram; colors come from the page's CSS tokens. -->
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      const css = getComputedStyle(document.documentElement);
+      const v = (name) => css.getPropertyValue(name).trim();
+      mermaid.initialize({
+        startOnLoad: true,
+        theme: "base",
+        flowchart: { curve: "basis", padding: 14 },
+        themeVariables: {
+          fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
+          fontSize: "15px",
+          primaryColor: v("--surface"),
+          primaryTextColor: v("--dark"),
+          primaryBorderColor: v("--dark"),
+          lineColor: v("--gray"),
+          secondaryColor: v("--highlight"),
+          tertiaryColor: v("--band"),
+          clusterBkg: v("--band"),
+          clusterBorder: v("--tertiary"),
+          edgeLabelBackground: v("--surface"),
+          titleColor: v("--secondary"),
+        },
+      });
+    </script>
   </body>
 </html>
