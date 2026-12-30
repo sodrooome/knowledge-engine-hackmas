@@ -5,9 +5,11 @@ A personal agent for your Obsidian vault: ask a question, and Claude answers fro
 ## Features
 
 - **Agent search:** the app searches once, then Claude may run up to 4 follow-up searches before answering.
+- **Thinker mode:** switch it on in the composer for harder questions. Claude thinks longer (shown in a collapsible block), takes up to 10 steps, reads whole notes and follows `[[links]]` (`read_note`), and may ask you a clarifying question with clickable answers (`ask_user`). Slower, and uses more tokens.
 - **Citations:** answers cite `[n]` sources. Click one to see the passage, file, heading, and lines.
 - **Link graph (experimental):** an Obsidian-style graph of each cited note (`[[links]]`, backlinks, `#tags`).
-- **Notes:** upload (or drag in) `.md` files, then view or delete them. They're searchable right away.
+- **Notes:** upload (via **+**, or drag in) `.md` files, then view or delete them. They're searchable right away.
+- **Profile** (`/profile`): name, photo, about you, and how you organize your vault, which the agent uses to personalize answers. It can also store your own embedding key (BYOK). The key is checked before it's saved and never sent back to the browser.
 - **Onboarding** when the index is empty, a stop button, Markdown answers, and dark mode.
 - **Terminal agent:** Claude Code on the Sprite gets the same search as an MCP tool (`make agent`).
 
@@ -47,30 +49,33 @@ make demo        # indexes demo-vault/ and serves http://localhost:3000
 
 See `.env.example`.
 
-| Variable                                  | What it does                                                           |
-| ----------------------------------------- | ---------------------------------------------------------------------- |
-| `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY` | Sprite only: the connector URL and the placeholder key `sprites`       |
-| `EMBEDDING_API_KEY`                       | OpenRouter key (required)                                              |
-| `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`   | Default: OpenRouter, `google/gemini-embedding-001`                     |
-| `LANCEDB_PATH`                            | Index location, e.g. `./data/lancedb`                                  |
-| `VAULT_PATH`                              | Vault folder (default `./vault`). Uploads go to `$VAULT_PATH/uploads/` |
-| `NODE_ENV`, `LOG_LEVEL`                   | `production` logs JSON lines. Levels: `debug`, `info`, `warn`, `error` |
+| Variable                                  | What it does                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------------ |
+| `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY` | Sprite only: the connector URL and the placeholder key `sprites`         |
+| `EMBEDDING_API_KEY`                       | OpenRouter key (required)                                                |
+| `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`   | Default: OpenRouter, `google/gemini-embedding-001`                       |
+| `LANCEDB_PATH`                            | Index location, e.g. `./data/lancedb`                                    |
+| `VAULT_PATH`                              | Vault folder (default `./vault`). Uploads go to `$VAULT_PATH/uploads/`   |
+| `PROFILE_PATH`                            | Profile file (default `./data/profile.json`, readable only by its owner) |
+| `NODE_ENV`, `LOG_LEVEL`                   | `production` logs JSON lines. Levels: `debug`, `info`, `warn`, `error`   |
 
 Run `make` to list all targets (`index`, `query`, `serve`, `demo`, `agent`, `check`, `format`, `service-*`). Logs never include question text, note contents, or keys.
 
 ## API
 
-| Method & path                    | Purpose                                                                  |
-| -------------------------------- | ------------------------------------------------------------------------ |
-| `POST /api/ask`                  | Ask. Streams NDJSON events: `sources`, `search`, `text`, `error`, `done` |
-| `GET`/`POST /api/notes`          | List uploaded notes, or upload `{ name, content }`                       |
-| `GET`/`DELETE /api/notes/<name>` | Read a note, or delete it and its index entries                          |
-| `GET /api/graph?path=&depth=`    | Link graph of a vault note (depth 1 or 2)                                |
-| `GET /api/suggestions`           | Example questions from recent note titles                                |
-| `GET /api/status`                | Number of indexed chunks                                                 |
+| Method & path                    | Purpose                                                                                                                    |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/ask`                  | Ask. Body `{ history, mode }`. Streams NDJSON: `sources`, `search`, `read`, `thinking`, `clarify`, `text`, `error`, `done` |
+| `GET`/`POST /api/notes`          | List uploaded notes, or upload `{ name, content }`                                                                         |
+| `GET`/`DELETE /api/notes/<name>` | Read a note, or delete it and its index entries                                                                            |
+| `GET /api/graph?path=&depth=`    | Link graph of a vault note (depth 1 or 2)                                                                                  |
+| `GET /api/suggestions`           | Example questions from recent note titles                                                                                  |
+| `GET`/`PUT /api/profile`         | Read or save the profile (the key comes back only as `…abcd`)                                                              |
+| `GET /api/status`                | Number of indexed chunks                                                                                                   |
 
 ## Known limits
 
 - No built-in login: keep the Sprite URL private.
-- Embeddings still use an OpenRouter key on the machine.
+- Embeddings still use a key on the machine: `.env`, or your own key in `data/profile.json` (not encrypted).
+- Changing the embedding model starts a new, empty index. Re-upload or re-index your notes.
 - Running `make index` after editing a note keeps the old version's entries (a `knowledge-engine` bug). Uploads aren't affected.
