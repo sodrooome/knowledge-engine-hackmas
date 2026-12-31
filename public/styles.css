@@ -1992,6 +1992,9 @@ dialog.palette {
 }
 
 /* chat history sidebar (left column; a drawer on narrow screens) */
+:root {
+  --sidebar-ease: cubic-bezier(0.2, 0, 0, 1); /* quick start, soft landing */
+}
 body:has(> .chat-sidebar) {
   grid-template-columns: 16rem 1fr minmax(0, 27rem);
 }
@@ -2110,18 +2113,30 @@ body:has(> .chat-sidebar) {
   margin-left: -0.5rem;
 }
 @media (min-width: 861px) {
+  /* Hiding shrinks the sidebar's column to 0 while the sidebar slides left by its own width,
+     in step, so its edge tracks the column's edge. Same track count both ways, so it animates. */
+  body:has(> .chat-sidebar) {
+    transition: grid-template-columns 0.28s var(--sidebar-ease);
+  }
+  .chat-sidebar {
+    width: 16rem;
+    transition:
+      transform 0.28s var(--sidebar-ease),
+      visibility 0.28s;
+  }
   /* no passage panel yet: the chat takes its column */
   body:has(> .chat-sidebar):has(> #passage[hidden]) {
     grid-template-columns: 16rem 1fr;
   }
   .chats-hidden body:has(> .chat-sidebar):has(> #passage[hidden]) {
-    grid-template-columns: 1fr;
+    grid-template-columns: 0rem 1fr;
   }
   .chats-hidden .chat-sidebar {
-    display: none;
+    transform: translateX(-100%);
+    visibility: hidden; /* out of the tab order once hidden */
   }
   .chats-hidden body:has(> .chat-sidebar) {
-    grid-template-columns: 1fr minmax(0, 27rem);
+    grid-template-columns: 0rem 1fr minmax(0, 27rem);
   }
 }
 @media (max-width: 860px) {
@@ -2135,9 +2150,11 @@ body:has(> .chat-sidebar) {
     width: min(18rem, 85vw);
     transform: translateX(-100%);
     visibility: hidden;
+    box-shadow: 0 0 0 100vmax rgb(18 17 16 / 0);
     transition:
-      transform 0.2s,
-      visibility 0.2s;
+      transform 0.28s var(--sidebar-ease),
+      box-shadow 0.28s,
+      visibility 0.28s;
   }
   .chats-open .chat-sidebar {
     transform: none;
@@ -2149,6 +2166,7 @@ body:has(> .chat-sidebar) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  body:has(> .chat-sidebar),
   .chat-sidebar {
     transition: none;
   }
@@ -2510,7 +2528,7 @@ body.page-profile:has(> .chat-sidebar) {
 }
 @media (min-width: 861px) {
   .chats-hidden body.page-profile:has(> .chat-sidebar) {
-    grid-template-columns: 1fr;
+    grid-template-columns: 0rem 1fr;
   }
 }
 @media (max-width: 860px) {
