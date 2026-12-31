@@ -2,6 +2,7 @@
 // through the Fly.io Sprites connector (ANTHROPIC_BASE_URL + placeholder key from .env).
 import http from "node:http";
 import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import { readdirSync, readFileSync } from "node:fs";
 import {
   mkdir,
@@ -114,6 +115,21 @@ function getRuntime() {
 }
 
 const since = (t) => Math.round(performance.now() - t);
+
+// Health for the status pill: uptime and the last answers (timings only, never content).
+const STARTED_AT = Date.now();
+const ON_SPRITE = /sprite\.internal/.test(process.env.ANTHROPIC_BASE_URL ?? "");
+const recentAnswers = []; // { at, ok, mode?, ms?, firstTokenMs?, error? }, newest last
+function recordAnswer(entry) {
+  recentAnswers.push({ at: new Date().toISOString(), ...entry });
+  if (recentAnswers.length > 20) recentAnswers.shift();
+}
+const median = (values) => {
+  const sorted = values
+    .filter((v) => typeof v === "number")
+    .sort((a, b) => a - b);
+  return sorted.length ? sorted[Math.floor(sorted.length / 2)] : null;
+};
 
 const SYSTEM = `You are a personal agent that answers questions from the user's own notes (their Obsidian vault).
 Each question comes with numbered excerpts in <notes>. If they don't fully answer it, call search_notes with a
@@ -506,6 +522,7 @@ async function ask(history, send, rlog, signal, modeName) {
     firstTokenMs,
     ms: since(started),
   };
+  recordAnswer({ ok: true, mode: modeName, ms: fields.ms, firstTokenMs });
   if (clarified) {
     rlog.info("asked user", fields);
   } else if (final.stop_reason === "refusal") {
@@ -875,6 +892,11 @@ async function handleAsk(req, res, rlog) {
       return;
     }
     rlog.error("ask failed", { err: e });
+    recordAnswer({
+      ok: false,
+      mode,
+      error: e?.status ? `HTTP ${e.status}` : (e?.name ?? "Error"),
+    });
     send({
       type: "error",
       message: e instanceof Error ? e.message : String(e),
@@ -882,6 +904,41 @@ async function handleAsk(req, res, rlog) {
   }
   send({ type: "done" });
   res.end();
+}
+
+/** Status pill data: where it runs, models, index size, uptime, recent answer timings. */
+async function health() {
+  let chunks = null;
+  let embeddingModel =
+    profile.embedding?.model ?? process.env.EMBEDDING_MODEL ?? null;
+  try {
+    const runtime = await getRuntime();
+    chunks = await runtime.store.countRows();
+    embeddingModel = runtime.provider.model;
+  } catch {
+    // runtime not ready (e.g. bad embedding key): report what we can
+  }
+  const ok = recentAnswers.filter((a) => a.ok);
+  const last = recentAnswers.at(-1) ?? null;
+  return {
+    onSprite: ON_SPRITE,
+    host: hostname(),
+    uptimeS: Math.round((Date.now() - STARTED_AT) / 1000),
+    node: process.version,
+    claude: {
+      model: MODEL,
+      via: ON_SPRITE ? "Sprites Anthropic connector" : "local credentials",
+    },
+    embedding: { model: embeddingModel, ownKey: Boolean(profile.embedding) },
+    index: { chunks },
+    answers: {
+      count: recentAnswers.length,
+      failed: recentAnswers.length - ok.length,
+      medianMs: median(ok.map((a) => a.ms)),
+      medianFirstTokenMs: median(ok.map((a) => a.firstTokenMs)),
+      last: last && { at: last.at, ok: last.ok, error: last.error ?? null },
+    },
+  };
 }
 
 /** What the agent knows about the user, appended to the system prompt. */
@@ -1047,6 +1104,8 @@ async function route(req, res, rlog) {
     });
     return res.end(await readFile(join(PUBLIC_DIR, "profile.html")));
   }
+  if (pathname === "/api/health" && req.method === "GET")
+    return sendJson(res, 200, await health());
   if (pathname === "/api/profile") return handleProfile(req, res, rlog);
   if (pathname === "/api/profile/embedding-test" && req.method === "POST")
     return handleEmbeddingTest(req, res, rlog);
