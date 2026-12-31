@@ -214,6 +214,7 @@ async function submit(question) {
   if (reply) history.push({ role: "assistant", content: reply });
   else history.pop(); // keep user/assistant turns paired
 
+  document.dispatchEvent(new CustomEvent("answer-finished"));
   busy = false;
   controller = null;
   syncSend();

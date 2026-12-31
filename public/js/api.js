@@ -21,6 +21,7 @@ export const testEmbedding = (settings) =>
     headers: { "content-type": "application/json" },
     body: JSON.stringify(settings),
   }).then(json);
+export const getHealth = () => fetch("/api/health").then(json);
 export const getStatus = () => fetch("/api/status").then(json);
 export const getGraph = (path, depth = 1) =>
   fetch(`/api/graph?${new URLSearchParams({ path, depth })}`).then(json);
