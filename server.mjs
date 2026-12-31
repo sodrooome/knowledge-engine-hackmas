@@ -1388,9 +1388,13 @@ async function route(req, res, rlog) {
   if (pathname === "/api/suggestions" && req.method === "GET")
     return sendJson(res, 200, { questions: await suggestQuestions() });
   if (pathname === "/api/status" && req.method === "GET") {
-    // Used by the onboarding: an empty index means a first-time user.
+    // Used by the onboarding: no notes in the vault means a first-time user
+    // (the index can outlive the notes, e.g. after `make demo` on another vault).
     const runtime = await getRuntime();
-    return sendJson(res, 200, { chunks: await runtime.store.countRows() });
+    return sendJson(res, 200, {
+      chunks: await runtime.store.countRows(),
+      notes: (await vaultFiles()).length,
+    });
   }
   if (pathname === "/api/notes") {
     if (req.method === "GET")

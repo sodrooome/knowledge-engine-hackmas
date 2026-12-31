@@ -322,17 +322,17 @@ async function submit(question) {
   input.focus();
 }
 
-/** Replace the example stickers with questions built from your newest notes (if any). */
+/** Show example questions built from your newest notes; none while the vault is empty. */
 export async function loadSuggestions() {
   const box = document.querySelector(".examples");
   if (!box) return;
-  let questions;
+  let questions = [];
   try {
     ({ questions } = await getSuggestions());
   } catch {
-    return; // keep the built-in examples
+    // no suggestions: leave the stickers hidden
   }
-  if (!questions.length) return;
+  box.hidden = !questions.length;
   box.replaceChildren(
     ...questions.map((q) => {
       const sticker = el("button", "sticker", q);
