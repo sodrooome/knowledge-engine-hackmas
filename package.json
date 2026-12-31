@@ -9,7 +9,10 @@
     "agent": "set -a && . ./.env && set +a && claude",
     "start": "node --env-file=.env server.mjs",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test": "node --test \"tests/**/*.test.mjs\"",
+    "test:unit": "node --test \"tests/unit/*.test.mjs\"",
+    "test:integration": "node --test \"tests/integration/*.test.mjs\""
   },
   "license": "MIT",
   "type": "module",

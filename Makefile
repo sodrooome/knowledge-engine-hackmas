@@ -7,7 +7,7 @@ KE       := node --env-file=$(ENV_FILE) node_modules/knowledge-engine/dist
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install check format format-check env index query serve demo agent service-register service-status service-logs service-restart
+.PHONY: help install check test test-unit test-integration format format-check env index query serve demo agent service-register service-status service-logs service-restart
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -19,6 +19,15 @@ install: ## Install dependencies from the lockfile
 check: ## Syntax-check the server and check formatting
 	node --check server.mjs
 	npx prettier --check .
+
+test: ## Unit + integration tests (offline: fake embedding and Claude services)
+	npm test
+
+test-unit: ## Unit tests only
+	npm run test:unit
+
+test-integration: ## Integration tests only: the real server on a temp vault and index
+	npm run test:integration
 
 format: ## Format all files with Prettier
 	npx prettier --write .
