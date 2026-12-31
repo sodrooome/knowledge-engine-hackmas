@@ -2,7 +2,8 @@
 // embedding + Claude services (see helpers.mjs). Tests run in order and share one server.
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
+import { join } from "node:path";
 import {
   ANSWER,
   ANSWER_AFTER_SEARCH,
@@ -21,6 +22,9 @@ const VAULT = {
 };
 const NOTE =
   "# Consistency\n\nEventual consistency means replicas converge over time.\n";
+
+const CHAT_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 let upstream;
 let app;
@@ -201,6 +205,7 @@ describe("profile", () => {
     name: "Tester",
     about: "Writes tests",
     vaultNotes: "PARA",
+    vaultHabits: ["topics", "links"],
     avatar: null,
   };
 
@@ -214,6 +219,12 @@ describe("profile", () => {
 
   test("validates the fields", async () => {
     const put = (body) => api("/api/profile", json("PUT", body));
+    for (const vaultHabits of [["topics", "nope"], "topics", [42]])
+      assert.equal(
+        (await put({ ...valid, vaultHabits })).status,
+        400,
+        JSON.stringify(vaultHabits),
+      );
     assert.equal((await put({ ...valid, name: "  " })).status, 400);
     assert.equal((await put({ ...valid, name: "x".repeat(81) })).status, 400);
     assert.equal((await put({ ...valid, about: undefined })).status, 400);
@@ -247,6 +258,7 @@ describe("profile", () => {
     assert.equal(res.status, 200);
     const profile = await res.json();
     assert.equal(profile.name, "Tester");
+    assert.deepEqual(profile.vaultHabits, ["topics", "links"]);
     assert.equal(profile.avatar, "data:image/png;base64,iVBORw0KGgo=");
     assert.equal((await stat(app.profilePath)).mode & 0o777, 0o600);
   });
@@ -358,14 +370,16 @@ describe("ask", () => {
     assert.equal(upstream.claudeRequests.length, calls);
   });
 
-  test("default mode: sources first, then the streamed answer", async () => {
+  test("default mode: chat id, sources, then the streamed answer", async () => {
     const { status, events } = await ask(app.url, [
       { role: "user", content: "What do I know about eventual consistency?" },
     ]);
     assert.equal(status, 200);
-    assert.equal(events[0].type, "sources");
-    assert.equal(events[0].sources[0].n, 1);
-    assert.equal(events[0].sources[0].path, "uploads/consistency.md");
+    assert.equal(events[0].type, "chat");
+    assert.match(events[0].id, CHAT_ID);
+    assert.equal(events[1].type, "sources");
+    assert.equal(events[1].sources[0].n, 1);
+    assert.equal(events[1].sources[0].path, "uploads/consistency.md");
     assert.equal(
       events
         .filter((e) => e.type === "text")
@@ -394,6 +408,11 @@ describe("ask", () => {
       /Name: Tester/,
       "the profile personalizes the prompt",
     );
+    assert.match(
+      request.system,
+      /How their notes are organized: folders by topic; notes link to each other/,
+    );
+    assert.match(request.system, /More about their notes: PARA/);
   });
 
   test("Claude can search again before answering", async () => {
@@ -452,6 +471,162 @@ describe("ask", () => {
     assert.equal(status, 200);
     assert.ok(events.some((e) => e.type === "error"));
     assert.deepEqual(events.at(-1), { type: "done" });
+  });
+});
+
+describe("chat history", () => {
+  const user = (content) => ({ role: "user", content });
+  let id;
+
+  test("an answer starts a saved chat, titled by its question", async () => {
+    const { events } = await ask(app.url, [
+      user("What is eventual consistency?"),
+    ]);
+    id = events[0].id;
+    const { chats } = await (await api("/api/chats")).json();
+    const listed = chats.find((c) => c.id === id);
+    assert.equal(listed.title, "What is eventual consistency?");
+    assert.equal(listed.turns, 1);
+    assert.equal(chats[0].id, id, "newest first");
+
+    const chat = await (await api(`/api/chats/${id}`)).json();
+    const [turn] = chat.turns;
+    assert.equal(turn.question, "What is eventual consistency?");
+    assert.equal(turn.mode, "default");
+    assert.equal(turn.answer, ANSWER);
+    assert.equal(turn.sources[0].path, "uploads/consistency.md");
+    assert.equal(turn.clarify, null);
+    assert.equal(
+      (await stat(join(app.dir, "data", "chats", `${id}.json`))).mode & 0o777,
+      0o600,
+    );
+  });
+
+  test("asking with the chat id continues the same chat", async () => {
+    const { events } = await ask(
+      app.url,
+      [
+        user("What is eventual consistency?"),
+        { role: "assistant", content: ANSWER },
+        user("SEARCH_MORE on that"),
+      ],
+      undefined,
+      id,
+    );
+    assert.equal(events[0].id, id);
+    const chat = await (await api(`/api/chats/${id}`)).json();
+    assert.equal(chat.turns.length, 2);
+    assert.equal(
+      chat.title,
+      "What is eventual consistency?",
+      "the title stays",
+    );
+    assert.deepEqual(chat.turns[1].steps, [
+      { type: "search", query: "more detail" },
+    ]);
+    assert.equal(chat.turns[1].answer, ANSWER_AFTER_SEARCH);
+  });
+
+  test("a clarifying question is saved with its options", async () => {
+    const { events } = await ask(app.url, [user("ASK_ME about it")], "thinker");
+    const chat = await (await api(`/api/chats/${events[0].id}`)).json();
+    assert.deepEqual(chat.turns[0].clarify, {
+      question: "Which one?",
+      options: ["A", "B"],
+    });
+    assert.equal(chat.turns[0].mode, "thinker");
+  });
+
+  test("a failed answer is not saved", async () => {
+    const { events } = await ask(app.url, [user("FAIL here")]);
+    assert.ok(events.some((e) => e.type === "error"));
+    assert.equal((await api(`/api/chats/${events[0].id}`)).status, 404);
+  });
+
+  test("rename checks the title", async () => {
+    const patch = (body) => api(`/api/chats/${id}`, json("PATCH", body));
+    let res = await patch({ title: "  Consistency  " });
+    assert.deepEqual(await res.json(), { id, title: "Consistency" });
+    assert.equal(
+      (await (await api(`/api/chats/${id}`)).json()).title,
+      "Consistency",
+    );
+    for (const title of ["", "   ", "x".repeat(121), 42])
+      assert.equal((await patch({ title })).status, 400, String(title));
+  });
+
+  test("only well-formed chat ids are accepted", async () => {
+    for (const bad of ["abc", "..%2Fprofile", "..%2F..%2Fserver.mjs"])
+      assert.equal((await api(`/api/chats/${bad}`)).status, 400, bad);
+    assert.equal(
+      (await ask(app.url, [user("hi")], undefined, "../../profile")).status,
+      400,
+    );
+    const unknown = "00000000-0000-4000-8000-000000000000";
+    assert.equal((await api(`/api/chats/${unknown}`)).status, 404);
+    assert.equal(
+      (await api(`/api/chats/${unknown}`, { method: "DELETE" })).status,
+      404,
+    );
+  });
+
+  test("delete removes the chat and its file", async () => {
+    const res = await api(`/api/chats/${id}`, { method: "DELETE" });
+    assert.deepEqual(await res.json(), { id, deleted: true });
+    assert.equal((await api(`/api/chats/${id}`)).status, 404);
+    const { chats } = await (await api("/api/chats")).json();
+    assert.ok(!chats.some((c) => c.id === id));
+    const files = await readdir(join(app.dir, "data", "chats"));
+    assert.ok(!files.includes(`${id}.json`));
+  });
+});
+
+describe("usage", () => {
+  test("counts Claude and embedding tokens per day", async () => {
+    const res = await api("/api/usage?days=7");
+    assert.equal(res.status, 200);
+    const report = await res.json();
+    assert.equal(report.range, 7);
+    assert.equal(report.days.length, 7);
+    assert.equal(
+      report.days.at(-1).date,
+      new Date().toISOString().slice(0, 10),
+    );
+
+    const today = report.days.at(-1);
+    // the fake Claude reports 10 input and 5 output tokens per request
+    assert.ok(today.claude.requests >= 5);
+    assert.equal(today.claude.input, today.claude.requests * 10);
+    assert.equal(today.claude.output, today.claude.requests * 5);
+    const expected = (today.claude.input * 4 + today.claude.output * 20) / 1e6;
+    assert.ok(Math.abs(today.claude.cost - expected) < 1e-12);
+    assert.ok(today.embedding.requests > 0 && today.embedding.tokens > 0);
+
+    assert.equal(
+      report.models.claude["claude-opus-5-6"].requests,
+      today.claude.requests,
+    );
+    assert.ok(report.models.embedding["test/embedding"].tokens > 0);
+    assert.equal(report.unpriced, false);
+    assert.ok(
+      !JSON.stringify(report).includes("consistency"),
+      "no content, only counts",
+    );
+  });
+
+  test("unknown ranges fall back to 30 days", async () => {
+    for (const q of ["", "?days=5", "?days=abc"])
+      assert.equal(
+        (await (await api(`/api/usage${q}`)).json()).days.length,
+        30,
+        q,
+      );
+  });
+
+  test("serves the usage page", async () => {
+    const res = await api("/usage");
+    assert.equal(res.status, 200);
+    assert.match(await res.text(), /usage · knowledge\.engine/);
   });
 });
 

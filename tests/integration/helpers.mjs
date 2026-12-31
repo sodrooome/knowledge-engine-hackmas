@@ -208,12 +208,12 @@ export async function startApp(upstreamUrl, vaultFiles = {}) {
   };
 }
 
-/** POST /api/ask and collect the NDJSON events. */
-export async function ask(url, history, mode) {
+/** POST /api/ask and collect the NDJSON events (the first one names the chat). */
+export async function ask(url, history, mode, chatId) {
   const res = await fetch(`${url}/api/ask`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ history, ...(mode && { mode }) }),
+    body: JSON.stringify({ history, ...(mode && { mode }), chatId }),
   });
   if (!res.ok) return { status: res.status, body: await res.json() };
   const text = await res.text();
