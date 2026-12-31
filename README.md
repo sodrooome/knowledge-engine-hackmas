@@ -7,15 +7,19 @@ A personal agent for your Obsidian vault: ask a question, and Claude answers fro
 ## Features
 
 - **Agent search:** the app searches once, then Claude may run up to 4 follow-up searches before answering.
-- **Thinker mode:** switch it on in the composer for harder questions. Claude thinks longer (shown in a collapsible block), takes up to 10 steps, reads whole notes and follows `[[links]]` (`read_note`), and may ask you a clarifying question with clickable answers (`ask_user`). Slower, and uses more tokens.
-- **Citations:** answers cite `[n]` sources. Click one to see the passage, file, heading, and lines.
-- **Link graph (experimental):** an Obsidian-style graph of each cited note (`[[links]]`, backlinks, `#tags`).
-- **Notes:** upload (via **+**, or drag in) `.md` files, then view or delete them. They're searchable right away.
-- **Profile** (`/profile`): name, photo, about you, and how you organize your vault, which the agent uses to personalize answers. It can also store your own embedding key (BYOK). The key is checked before it's saved and never sent back to the browser.
+- **Thinker mode:** switch it on in the composer for harder questions. Claude thinks longer (shown in a collapsible block), takes up to 10 steps, reads whole notes, follows the links between them, and may ask you a clarifying question with clickable answers. Slower, and uses more tokens.
+- **Citations:** answers cite your own notes as sources. Click one to see the passage, file, heading, and lines.
+- **Link graph (experimental):** an Obsidian-style graph of each cited note, with links, backlinks, and tags.
+- **Notes:** upload (via **+** or drag in) `.md` files, then view or delete them. They're searchable right away.
+- **Profile**: name, photo, about you, and how you organize your vault, which the agent uses to personalize answers. It can also store your own embedding key (BYOK). The key is checked before it's saved and never sent back to the browser.
+- **Status pill:** shows whether the app is on a Sprite, with a panel for models, index size, uptime, and recent answer times (timings only).
+- **Command palette** (`Ctrl/⌘ + K`): switch mode, upload, open notes or the graph, toggle theme, or type a question and ask it.
+- **Live graph:** the fullscreen graph settles with animation, and you can drag nodes.
+- **Festive mode** (🎄 in the header): snow and a Hack-mas sticker. Off by default.
 - **Onboarding** when the index is empty, a stop button, Markdown answers, and dark mode.
-- **Terminal agent:** Claude Code on the Sprite gets the same search as an MCP tool (`make agent`).
+- **Terminal agent:** Claude Code on the Sprite gets the same search as an MCP tool.
 
-**Reused:** [`knowledge-engine`](https://github.com/sodrooome/knowledge-engine), my library from npm (parsing, chunking, embeddings, LanceDB, MCP tool). **Built during Hack-mas:** everything in this repo.
+**Built on:** [`knowledge-engine`](https://github.com/sodrooome/knowledge-engine), my own CLI personal agent, which provides the parsing, chunking, embeddings, LanceDB storage, and MCP tool. It has no interface of its own, so this project adds one, along with a more complete set of features.
 
 ## Architecture
 
@@ -25,7 +29,7 @@ flowchart TB
 
   subgraph sprite["Fly.io Sprite"]
     chat["server.mjs<br/>chat service"]
-    ke["knowledge-engine<br/>parse · chunk · embed"]
+    ke["knowledge-engine<br/>parse + chunk + embed"]
     db[("LanceDB<br/>vector index")]
     vault[/"Obsidian vault<br/>.md notes"/]
     cc["Claude Code<br/>search_vault (MCP)"]
@@ -41,7 +45,7 @@ flowchart TB
   ke <--> emb
   chat -- "messages + tools" --> gw
   gw --> claude
-  claude -. "search_notes · read_note · ask_user" .-> chat
+  claude -. "search_notes + read_note + ask_user" .-> chat
   chat -- "semantic search" --> db
   chat -- "read whole note" --> vault
   cc --> db
@@ -56,14 +60,14 @@ Requires Node.js 20+ and an [OpenRouter](https://openrouter.ai/) key for embeddi
    ```bash
    git clone https://github.com/sodrooome/knowledge-engine-hackmas.git && cd knowledge-engine-hackmas
    make install
-   cp .env.example .env    # connector base URL + OpenRouter key
+   cp .env.example .env # connector base URL + OpenRouter key
    ```
-3. **Index your vault** (at `./vault`): `make index`
-4. **Start the service:** `make service-register`, then open `https://chat--<sprite>--default--<org>.sprites.app/`.
+3. **Index your vault** (by default at `./vault`): `make index`
+4. **Start the service:** run `make service-register`, then open `https://chat--<sprite>--default--<org>.sprites.app/`.
 
-> Keep that URL private (the default). The app has no login of its own.
+> Keep that URL private (the default), since the app has no login of its own yet.
 
-After pulling new code: `make install && make service-restart`.
+After pulling new code, run `make install && make service-restart`.
 
 ## Run locally
 
@@ -75,7 +79,7 @@ grep -v '^ANTHROPIC_' .env | sed 's/^NODE_ENV=.*/NODE_ENV=development/' > .env.l
 make demo        # indexes demo-vault/ and serves http://localhost:3000
 ```
 
-`make` uses `.env.local` when it exists, otherwise `.env`. `demo-vault/` holds 12 linked sample notes (distributed systems, testing, economics, this project).
+`make` uses `.env.local` when it exists, otherwise `.env`. `demo-vault/` holds 12 linked sample notes on topics I like to read about, such as distributed systems, testing, economics, and this project.
 
 ## Configuration
 
@@ -85,8 +89,8 @@ See `.env.example`.
 | ----------------------------------------- | ------------------------------------------------------------------------ |
 | `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY` | Sprite only: the connector URL and the placeholder key `sprites`         |
 | `EMBEDDING_API_KEY`                       | OpenRouter key (required)                                                |
-| `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`   | Default: OpenRouter, `google/gemini-embedding-001`                       |
-| `LANCEDB_PATH`                            | Index location, e.g. `./data/lancedb`                                    |
+| `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`   | Default: OpenRouter with `google/gemini-embedding-001`                   |
+| `LANCEDB_PATH`                            | Index location, for example: `./data/lancedb`                            |
 | `VAULT_PATH`                              | Vault folder (default `./vault`). Uploads go to `$VAULT_PATH/uploads/`   |
 | `PROFILE_PATH`                            | Profile file (default `./data/profile.json`, readable only by its owner) |
 | `NODE_ENV`, `LOG_LEVEL`                   | `production` logs JSON lines. Levels: `debug`, `info`, `warn`, `error`   |
@@ -103,6 +107,7 @@ Run `make` to list all targets (`index`, `query`, `serve`, `demo`, `agent`, `che
 | `GET /api/graph?path=&depth=`    | Link graph of a vault note (depth 1 or 2)                                                                                  |
 | `GET /api/suggestions`           | Example questions from recent note titles                                                                                  |
 | `GET`/`PUT /api/profile`         | Read or save the profile (the key comes back only as `…abcd`)                                                              |
+| `GET /api/health`                | Status pill: where it runs, models, index size, uptime, answer timings                                                     |
 | `GET /api/status`                | Number of indexed chunks                                                                                                   |
 
 ## Known limits

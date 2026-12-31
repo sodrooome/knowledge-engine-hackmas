@@ -25,8 +25,52 @@
           >knowledge<span class="dot">.</span>engine</a
         >
         <nav aria-label="App">
+          <button
+            class="sprite-pill"
+            id="sprite-status"
+            type="button"
+            popovertarget="status-panel"
+            aria-label="Server status"
+            data-state="unknown"
+          >
+            <span class="pill-dot" aria-hidden="true"></span>
+            <span class="pill-text" id="sprite-label">status</span>
+          </button>
+          <button
+            class="kbd-hint"
+            id="palette-open"
+            type="button"
+            aria-label="Open command palette"
+            title="Command palette"
+          >
+            <kbd id="palette-key">Ctrl K</kbd>
+          </button>
           <button class="nav-link" id="notes-open" type="button">
             notes <span class="count" id="notes-count" hidden></span>
+          </button>
+          <button
+            class="nav-link icon-link"
+            id="festive"
+            type="button"
+            aria-pressed="false"
+            aria-label="Festive mode"
+            title="Festive mode"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <!-- Lucide "tree-pine" (ISC license, lucide.dev) -->
+              <path
+                d="m17 14 3 3.3a1 1 0 0 1-.7 1.7H4.7a1 1 0 0 1-.7-1.7L7 14h-.3a1 1 0 0 1-.7-1.7L9 9h-.2A1 1 0 0 1 8 7.3L12 3l4 4.3a1 1 0 0 1-.8 1.7H15l3 3.3a1 1 0 0 1-.7 1.7z"
+              />
+              <path d="M12 22v-3" />
+            </svg>
           </button>
           <button
             class="nav-link icon-link"
@@ -228,6 +272,34 @@
       <div class="label">source passage</div>
       <p class="empty">Click a citation to see the passage it came from.</p>
     </aside>
+
+    <!-- server status (popover, opened by the pill in the header) -->
+    <div id="status-panel" class="status-panel" popover>
+      <div class="status-head">
+        <span class="status-title" id="status-title">Status</span>
+        <span class="status-sub" id="status-sub"></span>
+      </div>
+      <dl class="status-list" id="status-list"></dl>
+    </div>
+
+    <!-- command palette: Ctrl/Cmd + K -->
+    <dialog id="palette" class="palette" aria-label="Command palette">
+      <input
+        id="palette-input"
+        type="text"
+        placeholder="Type a command, or a question to ask…"
+        autocomplete="off"
+        spellcheck="false"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="palette-list"
+      />
+      <ul id="palette-list" class="palette-list" role="listbox"></ul>
+      <p class="palette-foot">
+        <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> run ·
+        <kbd>Esc</kbd> close
+      </p>
+    </dialog>
 
     <dialog id="graph-dialog" class="graph" aria-labelledby="graph-title">
       <div class="dialog-head">

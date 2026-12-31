@@ -17,14 +17,14 @@ const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 const TABLE_SEP = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
 
 /** A table starts at a row containing "|" followed by a separator row. */
-const isTableStart = (lines, i) =>
+export const isTableStart = (lines, i) =>
   lines[i].includes("|") &&
   i + 1 < lines.length &&
   lines[i + 1].includes("-") &&
   TABLE_SEP.test(lines[i + 1]);
 
 /** "| a | b |" -> ["a", "b"]; "\|" stays a literal pipe. */
-const tableCells = (line) =>
+export const tableCells = (line) =>
   line
     .trim()
     .replace(/^\|/, "")

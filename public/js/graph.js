@@ -1,6 +1,6 @@
 // Experimental: Obsidian-style local graph of a note ([[wikilinks]], backlinks, #tags).
 // A small preview sits in the side panel; clicking it opens a fullscreen view where
-// clicking another note re-centers the graph on it.
+// the graph settles live, nodes can be dragged, and clicking another note re-centers on it.
 import { getGraph } from "./api.js";
 import { el } from "./dom.js";
 
@@ -18,11 +18,12 @@ const svgEl = (tag, attrs) => {
 };
 
 /**
- * Tiny force layout: nodes repel, links pull together, everything drifts to the center.
- * Deterministic start (a spiral), so the same graph always looks the same.
+ * Tiny force simulation: nodes repel, links pull together, everything drifts to the center.
+ * Deterministic start (a spiral), so the same graph always settles the same way.
+ * `tick(heat)` advances one step; fixed nodes (the center, a dragged node) don't move.
  * ponytail: O(n²) per tick, fine for the server's 80-node cap.
  */
-function layout(graph, width, height) {
+function createSim(graph, width, height) {
   const nodes = graph.nodes.map((n, i) => {
     const angle = i * 2.4; // golden-angle spiral
     const r = 12 * Math.sqrt(i);
@@ -30,6 +31,7 @@ function layout(graph, width, height) {
       ...n,
       x: width / 2 + r * Math.cos(angle),
       y: height / 2 + r * Math.sin(angle),
+      fixed: false,
     };
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -37,10 +39,11 @@ function layout(graph, width, height) {
     .map((l) => ({ source: byId.get(l.source), target: byId.get(l.target) }))
     .filter((l) => l.source && l.target);
   const center = byId.get(graph.center);
+  if (center)
+    Object.assign(center, { x: width / 2, y: height / 2, fixed: true });
   const spread = Math.min(width, height) / 5;
 
-  for (let tick = 0; tick < 300; tick++) {
-    const heat = 1 - tick / 300;
+  function tick(heat) {
     for (const a of nodes) {
       a.vx = (width / 2 - a.x) * 0.01;
       a.vy = (height / 2 - a.y) * 0.01;
@@ -65,40 +68,48 @@ function layout(graph, width, height) {
       t.vy -= (dy / d) * pull;
     }
     for (const n of nodes) {
-      if (n === center) continue; // the note itself stays in the middle
+      if (n.fixed) continue;
       n.x = Math.min(width - 20, Math.max(20, n.x + n.vx * heat));
       n.y = Math.min(height - 20, Math.max(20, n.y + n.vy * heat));
     }
   }
-  if (center) Object.assign(center, { x: width / 2, y: height / 2 });
-  return { nodes, links };
+  return { nodes, links, center, tick };
 }
 
-/** Draw the graph into `container` as an SVG. `onPick(node)` makes note nodes clickable. */
-function draw(container, graph, { width, height, labels, onPick }) {
-  const { nodes, links } = layout(graph, width, height);
+const reducedMotion = () =>
+  matchMedia("(prefers-reduced-motion: reduce)").matches;
+let stopAnimation = () => {}; // stops the fullscreen graph's animation loop
+
+/**
+ * Draw the graph into `container` as an SVG.
+ * live: animate settling and allow dragging nodes (fullscreen). Otherwise a static layout.
+ * onPick(node): clicking (not dragging) a note node calls it.
+ */
+function draw(
+  container,
+  graph,
+  { width, height, labels, onPick, live = false },
+) {
+  const sim = createSim(graph, width, height);
+  const animate = live && !reducedMotion();
+  if (!animate) for (let t = 0; t < 300; t++) sim.tick(1 - t / 300);
+
   const svg = svgEl("svg", {
     viewBox: `0 0 ${width} ${height}`,
-    class: "graph-svg",
+    class: `graph-svg${live ? " graph-live" : ""}`,
     role: "img",
-    "aria-label": `Links of ${graph.nodes.find((n) => n.id === graph.center)?.label}: ${nodes.length - 1} connected`,
+    "aria-label": `Links of ${graph.nodes.find((n) => n.id === graph.center)?.label}: ${sim.nodes.length - 1} connected`,
   });
-  for (const { source, target } of links) {
-    svg.append(
-      svgEl("line", {
-        x1: source.x,
-        y1: source.y,
-        x2: target.x,
-        y2: target.y,
-        class: `edge${target.type === "tag" ? " edge-tag" : ""}`,
-      }),
-    );
+  for (const link of sim.links) {
+    link.el = svgEl("line", {
+      class: `edge${link.target.type === "tag" ? " edge-tag" : ""}`,
+    });
+    svg.append(link.el);
   }
-  for (const node of nodes) {
-    const isCenter = node.id === graph.center;
+  for (const node of sim.nodes) {
+    const isCenter = node === sim.center;
     const g = svgEl("g", {
       class: `node node-${node.type}${isCenter ? " node-center" : ""}`,
-      transform: `translate(${node.x} ${node.y})`,
     });
     const r = isCenter ? 9 : node.type === "tag" ? 4 : 6;
     g.append(svgEl("circle", { r }));
@@ -116,17 +127,88 @@ function draw(container, graph, { width, height, labels, onPick }) {
       g.setAttribute("tabindex", "0");
       g.setAttribute("role", "button");
       g.setAttribute("aria-label", `Center on ${node.label}`);
-      g.addEventListener("click", () => onPick(node));
       g.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onPick(node);
         }
       });
+      if (!live) g.addEventListener("click", () => onPick(node));
     }
+    node.el = g;
     svg.append(g);
   }
+
+  const paint = () => {
+    for (const { el: line, source, target } of sim.links) {
+      line.setAttribute("x1", source.x);
+      line.setAttribute("y1", source.y);
+      line.setAttribute("x2", target.x);
+      line.setAttribute("y2", target.y);
+    }
+    for (const n of sim.nodes)
+      n.el.setAttribute("transform", `translate(${n.x} ${n.y})`);
+  };
+  paint();
   container.replaceChildren(svg);
+  if (!live) return;
+
+  // Live: settle with a cooling "heat"; dragging re-heats so neighbours follow.
+  stopAnimation();
+  let heat = animate ? 1 : 0;
+  let frame = 0;
+  const loop = () => {
+    sim.tick(heat);
+    paint();
+    heat *= 0.97;
+    frame = heat > 0.02 ? requestAnimationFrame(loop) : 0;
+  };
+  const reheat = (to) => {
+    if (!animate) return paint();
+    heat = Math.max(heat, to);
+    if (!frame) frame = requestAnimationFrame(loop);
+  };
+  stopAnimation = () => cancelAnimationFrame(frame);
+  if (animate) frame = requestAnimationFrame(loop);
+
+  // Drag any node (pointer events cover mouse, pen, and touch). A press that barely
+  // moves counts as a click, which re-centers on note nodes.
+  const toSvg = (e) => {
+    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+      svg.getScreenCTM().inverse(),
+    );
+    return { x: pt.x, y: pt.y };
+  };
+  for (const node of sim.nodes) {
+    if (node === sim.center) continue;
+    node.el.classList.add("draggable");
+    node.el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      node.el.setPointerCapture(e.pointerId);
+      const start = { x: e.clientX, y: e.clientY };
+      let dragged = false;
+      node.fixed = true;
+      node.el.classList.add("dragging");
+      const move = (ev) => {
+        if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4)
+          dragged = true;
+        if (!dragged) return;
+        Object.assign(node, toSvg(ev));
+        reheat(0.3);
+        if (!animate) paint();
+      };
+      const up = () => {
+        node.el.removeEventListener("pointermove", move);
+        node.fixed = false;
+        node.el.classList.remove("dragging");
+        if (!dragged && onPick && node.type === "note") onPick(node);
+        else reheat(0.2);
+      };
+      node.el.addEventListener("pointermove", move);
+      node.el.addEventListener("pointerup", up, { once: true });
+      node.el.addEventListener("pointercancel", up, { once: true });
+    });
+  }
 }
 
 const summary = (graph) => {
@@ -179,6 +261,7 @@ async function render(path) {
       height: Math.max(height, 240),
       labels: "all",
       onPick: (node) => render(node.id),
+      live: true,
     });
     stage.append(el("p", "graph-summary", summary(graph)));
   } catch (err) {
@@ -200,6 +283,7 @@ export function initGraph() {
   dialog.addEventListener("click", (e) => {
     if (e.target === dialog) dialog.close(); // backdrop
   });
+  dialog.addEventListener("close", () => stopAnimation());
   depthToggle.addEventListener(
     "change",
     () => currentPath && render(currentPath),
