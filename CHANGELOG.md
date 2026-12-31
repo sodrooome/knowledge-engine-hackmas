@@ -2,6 +2,57 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Landing page:** an FAQ section.
+
+### Fixed
+
+- **Landing page:** the hero had no side padding on phones.
+
+## [0.2.0] - 2026-12-31
+
+### Added
+
+- **Chat history:** chats are saved on the server (`data/chats/`, one file per chat, readable only by its owner) and survive reloads and restarts.
+  - A left sidebar lists them by day (today, yesterday, previous 7 days, older), with rename and delete. On narrow screens it's a drawer.
+  - Each chat has its own address (`/?chat=<id>`), so a reload reopens it.
+  - The command palette can start a new chat, show or hide the sidebar, and search chats by title.
+  - New endpoints: `GET /api/chats` and `GET`/`PATCH`/`DELETE /api/chats/<id>`. `/api/ask` takes an optional `chatId` and first sends a `chat` event with the chat's id.
+- **Usage page** (`/usage`, a new tab next to "chat" on the profile page):
+  - Claude tokens per day (input and output, stacked) and estimated embedding tokens per day, for 7, 30 or 90 days, with hover tooltips and a table view
+  - totals, an estimated Claude cost from list prices, and a per-model table
+  - counted by the server into `data/usage.json` (counts only); `GET /api/usage`
+
+### Changed
+
+- **Simpler header:** the "notes" button is gone (the composer's **+** opens your notes), and festive mode is now the third state of the theme button: light → dark → festive.
+- **Sources appear when the answer is done:** the Sources list stays hidden while an answer streams, then fades in at the end (also after Stop or an error). `[n]` citations work during streaming.
+- **Passage panel appears on demand:** the right-hand panel is hidden until you open a citation, source, or note, and the chat uses the full width until then.
+- **Friendlier "how your notes are organized":** the profile's free-text vault field is now a set of plain-language choices (folders by topic, dated notes, links, tags, …) with examples, plus an optional "anything else" box. No Obsidian knowledge needed. Saved as `vaultHabits` in the profile.
+- **Account menu in the sidebar:** your avatar and name moved from the header to the bottom of the chat sidebar, like ChatGPT or Claude. It opens a small menu with Profile and Usage.
+- **Sidebar on every page:** the profile and usage pages show the chat sidebar too, so your chats and a way back are always one click away.
+- **Tooltips in the app's style:** every tooltip (header, composer, sources, sidebar) uses the page's card style instead of the browser's.
+- Only the last 14 turns of a long chat are sent to Claude with each question.
+
+## [0.1.2] - 2026-12-31
+
+### Added
+
+- **Status pill** in the header: shows whether the app runs on a Fly.io Sprite or locally. It opens a panel with the models, index size, uptime, and recent answer times. Backed by a new `GET /api/health`, which keeps timings only, never questions, keys, or the connector URL.
+- **Command palette** (`Ctrl/⌘ + K`): switch mode, upload, open notes or the graph, show the status, toggle the theme or festive mode, edit the profile, or type a question and ask it.
+- **Live graph:** the fullscreen graph settles with animation, and nodes can be dragged. A click without dragging still re-centers it.
+- **Festive mode:** snow, a Hack-mas sticker, and a twinkling ✱ brand dot. Off by default, and no snow for people who prefer reduced motion.
+- **Tests:** unit tests (Markdown tables, the logger) and integration tests that run the real server against fake embedding and Claude services, so they need no keys or network. Run them with `make test`.
+- **CI:** GitHub Actions runs the lint check and the tests on pushes and pull requests.
+
+### Changed
+
+- Thin scrollbars in the theme's colors.
+- README: grammar fixes and the new features.
+
 ## [0.1.1] - 2026-12-30
 
 ### Fixed
@@ -63,5 +114,8 @@ First release, built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/): a pers
 - Changing the embedding model starts a new, empty index.
 - Running `make index` after editing a note keeps the old version's index entries (a `knowledge-engine` bug). Uploads aren't affected.
 
+[Unreleased]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.1.2...v0.2.0
+[0.1.2]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/sodrooome/knowledge-engine-hackmas/releases/tag/v0.1.0
