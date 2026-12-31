@@ -7,6 +7,7 @@ async function json(res) {
 }
 
 const noteUrl = (name) => `/api/notes/${encodeURIComponent(name)}`;
+const chatUrl = (id) => `/api/chats/${encodeURIComponent(id)}`;
 
 export const getProfile = () => fetch("/api/profile").then(json);
 export const saveProfile = (profile) =>
@@ -21,6 +22,17 @@ export const testEmbedding = (settings) =>
     headers: { "content-type": "application/json" },
     body: JSON.stringify(settings),
   }).then(json);
+export const listChats = () => fetch("/api/chats").then(json);
+export const getChat = (id) => fetch(chatUrl(id)).then(json);
+export const deleteChat = (id) =>
+  fetch(chatUrl(id), { method: "DELETE" }).then(json);
+export const renameChat = (id, title) =>
+  fetch(chatUrl(id), {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title }),
+  }).then(json);
+export const getUsage = (days) => fetch(`/api/usage?days=${days}`).then(json);
 export const getHealth = () => fetch("/api/health").then(json);
 export const getStatus = () => fetch("/api/status").then(json);
 export const getGraph = (path, depth = 1) =>
@@ -39,15 +51,16 @@ export const uploadNote = (name, content) =>
 
 /**
  * Ask a question; calls onEvent for each streamed event
- * ({type: "sources"|"search"|"read"|"thinking"|"clarify"|"text"|"error"|"done", ...}).
- * `mode` is "default" or "thinker".
+ * ({type: "chat"|"sources"|"search"|"read"|"thinking"|"clarify"|"text"|"error"|"done", ...}).
+ * `mode` is "default" or "thinker". `chatId` continues a saved chat; without one the server
+ * starts a new chat and sends its id in the first ("chat") event.
  * Aborting `signal` stops the request (and the server stops Claude).
  */
-export async function ask(history, mode, onEvent, signal) {
+export async function ask(history, mode, chatId, onEvent, signal) {
   const res = await fetch("/api/ask", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ history, mode }),
+    body: JSON.stringify({ history, mode, chatId }),
     signal,
   });
   if (!res.ok) await json(res); // throws with the server's error message

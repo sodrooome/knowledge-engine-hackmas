@@ -1,7 +1,8 @@
 // Command palette (Ctrl/Cmd + K): run app actions, or type a question and press Enter to ask it.
 // Actions reuse the page's own controls (clicking them), so behaviour stays in one place.
 import { el } from "./dom.js";
-import { toggleFestive } from "./festive.js";
+import { currentMode, setMode } from "./theme.js";
+import { cachedChats, toggleSidebar } from "./chats.js";
 
 const dialog = document.getElementById("palette");
 const input = document.getElementById("palette-input");
@@ -14,11 +15,16 @@ let active = 0;
 
 const mode = () =>
   document.querySelector('input[name="mode"]:checked')?.value ?? "default";
-const dark = () => document.documentElement.dataset.theme === "dark";
 
 /** Commands available right now (some depend on the page state). */
 function commands() {
   const cmds = [
+    { label: "New chat", hint: "chat", run: () => (location.href = "/") },
+    {
+      label: "Show or hide chat history",
+      hint: "sidebar",
+      run: () => toggleSidebar(),
+    },
     {
       label:
         mode() === "thinker"
@@ -33,7 +39,7 @@ function commands() {
           .click(),
     },
     { label: "Upload notes…", hint: ".md", run: () => $("files").click() },
-    { label: "Open notes", hint: "notes", run: () => $("notes-open").click() },
+    { label: "Open notes", hint: "notes", run: () => $("add-notes").click() },
     {
       label: "Open graph of the current passage",
       hint: "graph",
@@ -48,32 +54,31 @@ function commands() {
         if (!panel.matches(":popover-open")) panel.showPopover();
       },
     },
-    {
-      label: dark() ? "Switch to light mode" : "Switch to dark mode",
-      hint: "theme",
-      run: () => $("theme").click(),
-    },
-    {
-      label: document.documentElement.classList.contains("festive")
-        ? "Turn off festive mode"
-        : "Turn on festive mode 🎄",
-      hint: "hack-mas",
-      run: toggleFestive,
-    },
+    ...[
+      ["light", "Light mode"],
+      ["dark", "Dark mode"],
+      ["festive", "Festive mode 🎄"],
+    ]
+      .filter(([mode]) => mode !== currentMode())
+      .map(([mode, label]) => ({
+        label: `Switch to ${label}`,
+        hint: "theme",
+        run: () => setMode(mode),
+      })),
     {
       label: "Edit profile",
       hint: "profile",
       run: () => (location.href = "/profile"),
     },
     {
+      label: "Show usage",
+      hint: "tokens, cost",
+      run: () => (location.href = "/usage"),
+    },
+    {
       label: "Focus the question box",
       hint: "ask",
       run: () => question.focus(),
-    },
-    {
-      label: "Start over",
-      hint: "clears this chat",
-      run: () => location.reload(),
     },
   ];
   return cmds.filter((c) => !c.when || c.when());
@@ -85,6 +90,18 @@ function render() {
   items = commands().filter((c) =>
     words.every((w) => `${c.label} ${c.hint}`.toLowerCase().includes(w)),
   );
+  // Typing also searches saved chats by title.
+  if (words.length)
+    items.push(
+      ...cachedChats()
+        .filter((c) => words.every((w) => c.title.toLowerCase().includes(w)))
+        .slice(0, 6)
+        .map((c) => ({
+          label: c.title,
+          hint: "open chat",
+          run: () => (location.href = `/?chat=${c.id}`),
+        })),
+    );
   // Anything typed can also be asked as a question.
   if (q)
     items.push({

@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>usage · knowledge.engine</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='6' fill='%23121110'/><text x='14' y='48' font-family='Impact,sans-serif' font-size='44' font-weight='800' fill='%23faf6f1'>k</text><circle cx='46' cy='44' r='6' fill='%23e93f4c'/></svg>"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Big+Shoulders:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap"
+      rel="stylesheet"
+    />
+    <script src="/js/theme-init.js"></script>
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/js/usage.js"></script>
+  </head>
+  <body class="page-profile page-usage">
+    <!-- chat history: saved on the server, newest first, grouped by day -->
+    <nav id="chat-sidebar" class="chat-sidebar" aria-label="Chats">
+      <a class="btn new-chat" href="/" id="new-chat">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        New chat
+      </a>
+      <div id="chat-list" class="chat-list"></div>
+      <!-- account, like ChatGPT/Claude: avatar and name at the bottom, opening Profile and Usage -->
+      <button
+        class="account-btn"
+        id="account-btn"
+        type="button"
+        popovertarget="account-menu"
+        aria-haspopup="menu"
+      >
+        <span class="avatar avatar-sm" id="nav-avatar" aria-hidden="true"
+          >?</span
+        >
+        <span class="account-name" id="account-name">Your profile</span>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m7 15 5 5 5-5M7 9l5-5 5 5" />
+        </svg>
+      </button>
+    </nav>
+    <div id="account-menu" class="account-menu" popover role="menu">
+      <a href="/profile" role="menuitem"
+        ><b>Profile</b><span>name, notes, embeddings</span></a
+      >
+      <a href="/usage" role="menuitem"
+        ><b>Usage</b><span>tokens and cost</span></a
+      >
+    </div>
+    <main>
+      <header>
+        <button
+          class="nav-link icon-link"
+          id="sidebar-toggle"
+          type="button"
+          aria-controls="chat-sidebar"
+          aria-expanded="true"
+          aria-label="Toggle chat history"
+          data-tip="Chat history"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <!-- Lucide "panel-left" (ISC license, lucide.dev) -->
+            <rect width="18" height="18" x="3" y="3" rx="2" />
+            <path d="M9 3v18" />
+          </svg>
+        </button>
+        <a class="brand" href="/" aria-label="knowledge.engine home"
+          >knowledge<span class="dot">.</span>engine</a
+        >
+        <nav aria-label="App">
+          <a class="nav-link" href="/">chat</a>
+          <a class="nav-link" href="/profile">profile</a>
+          <a class="nav-link" href="/usage" aria-current="page">usage</a>
+          <button
+            class="nav-link icon-link"
+            id="theme"
+            type="button"
+            aria-label="Theme"
+          >
+            <svg
+              class="icon-moon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+            </svg>
+            <svg
+              class="icon-sun"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+              />
+            </svg>
+            <svg
+              class="icon-tree"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <!-- Lucide "tree-pine" (ISC license, lucide.dev) -->
+              <path
+                d="m17 14 3 3.3a1 1 0 0 1-.7 1.7H4.7a1 1 0 0 1-.7-1.7L7 14h-.3a1 1 0 0 1-.7-1.7L9 9h-.2A1 1 0 0 1 8 7.3L12 3l4 4.3a1 1 0 0 1-.8 1.7H15l3 3.3a1 1 0 0 1-.7 1.7z"
+              />
+              <path d="M12 22v-3" />
+            </svg>
+          </button>
+        </nav>
+      </header>
+
+      <div class="profile usage">
+        <div class="label">usage</div>
+        <h1>What your agent used.</h1>
+        <p class="lead">
+          Tokens per day for Claude and for embeddings, counted by this server
+          (UTC days). Indexing with <code>make index</code> runs outside the
+          server, so it isn't counted here.
+        </p>
+
+        <div class="usage-filters" role="group" aria-label="Time range">
+          <button
+            type="button"
+            class="range"
+            data-days="7"
+            aria-pressed="false"
+          >
+            7 days
+          </button>
+          <button
+            type="button"
+            class="range"
+            data-days="30"
+            aria-pressed="true"
+          >
+            30 days
+          </button>
+          <button
+            type="button"
+            class="range"
+            data-days="90"
+            aria-pressed="false"
+          >
+            90 days
+          </button>
+        </div>
+
+        <div class="usage-tiles" id="tiles"></div>
+
+        <section class="profile-card usage-card" aria-labelledby="claude-title">
+          <h2 id="claude-title">Claude tokens</h2>
+          <p class="hint" id="claude-sub"></p>
+          <div class="chart" id="claude-chart"></div>
+          <details class="table-view">
+            <summary>Show as table</summary>
+            <div id="claude-table"></div>
+          </details>
+        </section>
+
+        <section class="profile-card usage-card" aria-labelledby="embed-title">
+          <h2 id="embed-title">
+            Embedding tokens <span class="est">estimated</span>
+          </h2>
+          <p class="hint" id="embed-sub"></p>
+          <div class="chart" id="embed-chart"></div>
+          <details class="table-view">
+            <summary>Show as table</summary>
+            <div id="embed-table"></div>
+          </details>
+        </section>
+
+        <section class="profile-card usage-card" aria-labelledby="models-title">
+          <h2 id="models-title">By model</h2>
+          <div id="models"></div>
+          <p class="hint" id="price-note"></p>
+        </section>
+      </div>
+    </main>
+
+    <div class="chart-tip" id="chart-tip" role="tooltip" hidden></div>
+    <!-- delete-chat confirmation (sidebar) -->
+    <dialog
+      id="confirm-dialog"
+      class="confirm"
+      aria-labelledby="confirm-title"
+      aria-describedby="confirm-body"
+    >
+      <form method="dialog">
+        <h2 id="confirm-title">Delete note?</h2>
+        <p id="confirm-body"></p>
+        <div class="confirm-actions">
+          <button class="btn" value="cancel" autofocus>Cancel</button>
+          <button class="btn btn-danger" value="confirm">Delete</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toasts" popover="manual" aria-live="polite"></div>
+  </body>
+</html>

@@ -192,7 +192,7 @@ header {
 .brand .dot {
   color: var(--tertiary);
 }
-nav {
+header nav {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -222,16 +222,14 @@ nav {
   width: 20px;
   height: 20px;
 }
-[data-theme="dark"] .icon-moon,
-[data-theme="light"] .icon-sun {
+/* theme button shows the current mode: sun (light), moon (dark), tree (festive) */
+#theme svg {
   display: none;
 }
-.count {
-  font: 700 0.85rem/1 var(--headerFont);
-  background: var(--pink);
-  color: var(--sticker-ink);
-  border-radius: var(--r);
-  padding: 0.2rem 0.4rem;
+[data-theme="light"] #theme .icon-sun,
+[data-theme="dark"]:not(.festive) #theme .icon-moon,
+.festive #theme .icon-tree {
+  display: block;
 }
 
 /* conversation: content column capped at 46rem, centered */
@@ -466,33 +464,40 @@ nav {
   border: 0;
   border-top: 1px dashed var(--lightgray);
 }
-.a .text .table-wrap {
+.a .text .table-wrap,
+.usage .table-wrap {
   margin: 0 0 0.9rem;
   overflow-x: auto;
   border: 1.5px solid var(--lightgray);
   border-radius: var(--r);
 }
-.a .text table {
+.a .text table,
+.usage table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.95rem;
 }
 .a .text th,
-.a .text td {
+.a .text td,
+.usage th,
+.usage td {
   padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--lightgray);
   text-align: left;
   vertical-align: top;
 }
-.a .text th {
+.a .text th,
+.usage th {
   background: var(--band);
   color: var(--dark);
   font: 700 1.05rem/1.25 var(--headerFont);
 }
-.a .text tbody tr:last-child td {
+.a .text tbody tr:last-child td,
+.usage tbody tr:last-child td {
   border-bottom: 0;
 }
-.a .text tbody tr:nth-child(even) {
+.a .text tbody tr:nth-child(even),
+.usage tbody tr:nth-child(even) {
   background: color-mix(in srgb, var(--band) 45%, transparent);
 }
 .a .text a {
@@ -683,6 +688,20 @@ nav {
   margin-top: 1.4rem;
   padding-top: 1rem;
   border-top: 1px dashed var(--lightgray);
+}
+.sources.revealed {
+  animation: sources-in 0.25s ease-out;
+}
+@keyframes sources-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sources.revealed {
+    animation: none;
+  }
 }
 .sources-label {
   margin-bottom: 0.6rem;
@@ -953,10 +972,6 @@ aside pre {
   color: var(--darkgray);
   font: 0.85rem/1.7 var(--codeFont);
 }
-aside .empty {
-  color: var(--gray);
-  font-style: italic;
-}
 
 /* dialogs share the ryan.log "pick card" look: ink border, surface, square-ish corners */
 dialog {
@@ -1186,7 +1201,8 @@ dialog.graph {
   background: var(--highlight);
 }
 /* design-system checkbox: ink square, fills with ink and a checkmark when on */
-.graph-depth input {
+.graph-depth input,
+.habit input {
   appearance: none;
   display: grid;
   place-items: center;
@@ -1199,7 +1215,8 @@ dialog.graph {
   cursor: pointer;
   transition: background 0.15s;
 }
-.graph-depth input::after {
+.graph-depth input::after,
+.habit input::after {
   content: "";
   width: 4px;
   height: 8px;
@@ -1209,13 +1226,16 @@ dialog.graph {
   transform: rotate(45deg) scale(0);
   transition: transform 0.12s;
 }
-.graph-depth input:checked {
+.graph-depth input:checked,
+.habit input:checked {
   background: var(--dark);
 }
-.graph-depth input:checked::after {
+.graph-depth input:checked::after,
+.habit input:checked::after {
   transform: rotate(45deg) scale(1);
 }
-.graph-depth input:focus-visible {
+.graph-depth input:focus-visible,
+.habit input:focus-visible {
   outline: 2px solid var(--tertiary);
   outline-offset: 2px;
 }
@@ -1921,7 +1941,7 @@ dialog.palette {
   pointer-events: none;
   opacity: 0.8;
 }
-#festive[aria-pressed="true"] {
+.festive #theme {
   color: var(--tertiary);
 }
 /* the brand's "." becomes a twinkling ✱ */
@@ -1963,5 +1983,538 @@ dialog.palette {
   .sprite-pill[data-state="ok"] .pill-dot,
   .festive .brand .dot::before {
     animation: none;
+  }
+}
+
+/* chat history sidebar (left column; a drawer on narrow screens) */
+body:has(> .chat-sidebar) {
+  grid-template-columns: 16rem 1fr minmax(0, 27rem);
+}
+.chat-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  height: 100vh;
+  padding: 1rem 0.75rem;
+  border-right: 1px solid var(--lightgray);
+  background: var(--band);
+}
+.new-chat {
+  justify-content: center;
+  text-decoration: none;
+}
+.new-chat svg {
+  width: 16px;
+  height: 16px;
+}
+.chat-list {
+  flex: 1;
+  overflow-y: auto;
+}
+.chat-group-label {
+  margin: 0.9rem 0.5rem 0.25rem;
+  color: var(--secondary);
+  font: 700 0.95rem var(--headerFont);
+  text-transform: lowercase;
+}
+.chat-group {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chat-item {
+  display: flex;
+  align-items: center;
+  border-radius: var(--r);
+}
+.chat-item:hover,
+.chat-item:focus-within,
+.chat-item:has([aria-current]) {
+  background: var(--highlight);
+}
+.chat-link {
+  flex: 1;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  overflow: hidden;
+  color: var(--darkgray);
+  font-size: 0.88rem;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-link[aria-current="page"] {
+  color: var(--dark);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--tertiary);
+}
+.chat-action {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: var(--gray);
+  cursor: pointer;
+}
+.chat-item:hover .chat-action,
+.chat-item:focus-within .chat-action {
+  display: inline-grid;
+}
+.chat-action:hover {
+  color: var(--dark);
+}
+.chat-action svg {
+  width: 15px;
+  height: 15px;
+}
+.chat-rename {
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 1.5px solid var(--dark);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--dark);
+  font: 0.88rem var(--bodyFont);
+}
+.chat-rename-box {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  padding: 0.25rem 0;
+}
+.chat-rename[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.chat-rename-box .field-error {
+  padding-left: 0.15rem;
+  font-size: 0.78rem;
+}
+.chat-empty {
+  margin: 0.5rem;
+  color: var(--gray);
+  font-size: 0.85rem;
+}
+#sidebar-toggle {
+  align-self: center;
+  margin-left: -0.5rem;
+}
+@media (min-width: 861px) {
+  /* no passage panel yet: the chat takes its column */
+  body:has(> .chat-sidebar):has(> #passage[hidden]) {
+    grid-template-columns: 16rem 1fr;
+  }
+  .chats-hidden body:has(> .chat-sidebar):has(> #passage[hidden]) {
+    grid-template-columns: 1fr;
+  }
+  .chats-hidden .chat-sidebar {
+    display: none;
+  }
+  .chats-hidden body:has(> .chat-sidebar) {
+    grid-template-columns: 1fr minmax(0, 27rem);
+  }
+}
+@media (max-width: 860px) {
+  body:has(> .chat-sidebar) {
+    grid-template-columns: 1fr;
+  }
+  .chat-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 30;
+    width: min(18rem, 85vw);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform 0.2s,
+      visibility 0.2s;
+  }
+  .chats-open .chat-sidebar {
+    transform: none;
+    visibility: visible;
+    box-shadow: 0 0 0 100vmax rgb(18 17 16 / 0.45); /* dims the page behind */
+  }
+  .chat-action {
+    display: inline-grid; /* no hover on touch screens */
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-sidebar {
+    transition: none;
+  }
+}
+
+/* header: the page you're on */
+.nav-link[aria-current="page"] {
+  color: var(--dark);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+/* usage page: chart colors (validated: CVD ΔE 26.6 light / 27.5 dark; the light orange is
+   under 3:1 on the surface, so every chart has a legend, tooltips and a table view) */
+:root {
+  --series-1: #257de0;
+  --series-2: #f47230;
+}
+[data-theme="dark"] {
+  --series-1: #338ced;
+  --series-2: #e76624;
+}
+.usage {
+  max-width: 56rem;
+}
+.usage .hint {
+  margin: -0.5rem 0 0.75rem;
+  color: var(--gray);
+  font-size: 0.85rem;
+}
+.usage-filters {
+  display: inline-flex;
+  margin-bottom: 1.25rem;
+  border: 1.5px solid var(--dark);
+  border-radius: var(--r);
+}
+.range {
+  padding: 0.3rem 0.9rem;
+  border: 0;
+  background: none;
+  color: var(--gray);
+  font: 700 1.05rem/1.3 var(--headerFont);
+  cursor: pointer;
+}
+.range + .range {
+  border-left: 1.5px solid var(--dark);
+}
+.range[aria-pressed="true"] {
+  background: var(--dark);
+  color: var(--light);
+}
+.usage-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+.usage-tile {
+  padding: 1rem 1.1rem;
+  border: 1.5px solid var(--lightgray);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.tile-label {
+  color: var(--secondary);
+  font: 700 1rem var(--headerFont);
+  text-transform: lowercase;
+}
+.tile-value {
+  color: var(--dark);
+  font: 800 2.2rem/1.1 var(--headerFont);
+}
+.tile-sub {
+  color: var(--gray);
+  font: 0.72rem var(--codeFont);
+}
+.usage-card h2 .est {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--r);
+  background: var(--band);
+  color: var(--gray);
+  font: 500 0.7rem var(--codeFont);
+  vertical-align: middle;
+}
+.legend {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+  color: var(--darkgray);
+  font-size: 0.82rem;
+}
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.swatch.s1 {
+  background: var(--series-1);
+}
+.swatch.s2 {
+  background: var(--series-2);
+}
+.chart {
+  width: 100%;
+  min-height: 220px;
+}
+.chart svg {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+}
+.chart .grid {
+  stroke: var(--lightgray);
+  stroke-width: 1;
+}
+.chart .axis {
+  fill: var(--gray);
+  font: 10px var(--codeFont);
+}
+.chart .bar.s1 {
+  fill: var(--series-1);
+}
+.chart .bar.s2 {
+  fill: var(--series-2);
+}
+.chart .hit {
+  fill: transparent;
+  cursor: default;
+}
+.chart .hit:hover,
+.chart .hit:focus-visible {
+  fill: color-mix(in srgb, var(--dark) 6%, transparent);
+  outline: none;
+}
+.chart-tip {
+  position: fixed;
+  z-index: 35;
+  min-width: 10rem;
+  padding: 0.5rem 0.7rem;
+  border: 1.5px solid var(--dark);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: 3px 3px 0 var(--pink);
+  color: var(--darkgray);
+  font-size: 0.8rem;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 8px));
+}
+.tip-date {
+  margin-bottom: 0.25rem;
+  color: var(--dark);
+  font: 700 0.95rem var(--headerFont);
+}
+.tip-row {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: center;
+  gap: 0.45rem;
+}
+.tip-row b {
+  font: 500 0.78rem var(--codeFont);
+  color: var(--dark);
+}
+.tip-total {
+  margin-top: 0.2rem;
+  padding-top: 0.2rem;
+  border-top: 1px solid var(--lightgray);
+}
+.table-view {
+  margin-top: 0.75rem;
+}
+.table-view summary {
+  color: var(--secondary);
+  font: 0.78rem var(--codeFont);
+  cursor: pointer;
+}
+.table-view .table-wrap {
+  margin-top: 0.5rem;
+}
+
+/* usage: empty chart or table */
+.usage-empty {
+  display: grid;
+  place-content: center;
+  gap: 0.2rem;
+  min-height: 10rem;
+  padding: 1.5rem;
+  border: 2px dashed var(--lightgray);
+  border-radius: var(--r);
+  color: var(--gray);
+  font-size: 0.88rem;
+  text-align: center;
+}
+.usage-empty strong {
+  color: var(--dark);
+  font: 700 1.3rem/1.2 var(--headerFont);
+}
+.chart:has(.usage-empty) {
+  min-height: 0;
+}
+.table-view .usage-empty {
+  min-height: 0;
+  margin-top: 0.5rem;
+  padding: 1rem;
+}
+
+/* shared tooltip (tooltip.js): styled like the "?" help tips */
+.ui-tip {
+  position: fixed;
+  z-index: 60;
+  max-width: 18rem;
+  padding: 0.4rem 0.6rem;
+  border: 1.5px solid var(--dark);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: 3px 3px 0 var(--pink);
+  color: var(--darkgray);
+  font: 0.8rem/1.45 var(--bodyFont);
+  pointer-events: none;
+}
+
+/* profile: how notes are organized (checkbox cards) */
+.habits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.5rem;
+  margin: 0 0 1.1rem;
+  padding: 0;
+  border: 0;
+}
+.habit {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.65rem 0.8rem;
+  border: 1.5px solid var(--lightgray);
+  border-radius: var(--r);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.habit input {
+  flex: none;
+  margin-top: 0.2rem;
+}
+.habit:hover {
+  border-color: var(--gray);
+}
+.habit:has(input:checked) {
+  border-color: var(--dark);
+  background: var(--highlight);
+}
+.habit-text {
+  display: grid;
+  line-height: 1.35;
+}
+.habit-text b {
+  color: var(--dark);
+  font: 700 1.1rem/1.2 var(--headerFont);
+}
+.habit-eg {
+  color: var(--gray);
+  font: 0.75rem/1.5 var(--codeFont);
+}
+.optional {
+  color: var(--gray);
+  font-weight: 400;
+}
+
+/* sidebar bottom: account button and its menu (Profile, Usage) */
+.account-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.5rem;
+  border: 0;
+  border-top: 1px solid var(--lightgray);
+  border-radius: 0;
+  background: none;
+  color: var(--dark);
+  text-align: left;
+  cursor: pointer;
+}
+.account-btn:hover,
+.account-btn:focus-visible {
+  background: var(--highlight);
+}
+.account-btn .avatar-sm {
+  align-self: center;
+}
+.account-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 700 1.1rem/1.2 var(--headerFont);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-btn svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--gray);
+}
+.account-menu {
+  position: fixed;
+  inset: auto auto 0 0; /* left/bottom/width set when it opens */
+  margin: 0;
+  padding: 0.3rem;
+  border: 1.5px solid var(--dark);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: 3px 3px 0 var(--pink);
+}
+.account-menu a {
+  display: grid;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--r);
+  color: var(--darkgray);
+  text-decoration: none;
+}
+.account-menu a:hover,
+.account-menu a:focus-visible {
+  outline: none;
+  background: var(--highlight);
+  color: var(--dark);
+}
+.account-menu b {
+  color: var(--dark);
+  font: 700 1.1rem/1.2 var(--headerFont);
+}
+.account-menu span {
+  color: var(--gray);
+  font: 0.72rem var(--codeFont);
+}
+.account-menu a[aria-current="page"] b {
+  color: var(--secondary);
+}
+
+/* profile and usage pages with the chat sidebar: sidebar | scrolling page */
+body.page-profile:has(> .chat-sidebar) {
+  display: grid;
+  grid-template-columns: 16rem 1fr;
+  height: 100vh;
+}
+.page-profile:has(> .chat-sidebar) main {
+  height: 100vh;
+  min-height: 0;
+  overflow-y: auto;
+}
+@media (min-width: 861px) {
+  .chats-hidden body.page-profile:has(> .chat-sidebar) {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 860px) {
+  body.page-profile:has(> .chat-sidebar) {
+    display: block;
+    height: auto;
+  }
+  .page-profile:has(> .chat-sidebar) main {
+    height: auto;
+    overflow: visible;
   }
 }

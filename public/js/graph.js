@@ -225,7 +225,7 @@ const summary = (graph) => {
 export function graphPreview(path) {
   const box = el("button", "graph-preview");
   box.type = "button";
-  box.title = "Open the graph fullscreen";
+  box.dataset.tip = "Open the graph fullscreen";
   const canvas = el("div", "graph-canvas");
   const caption = el("span", "graph-caption", "Loading links…");
   box.append(el("span", "graph-tag", "graph · experimental"), canvas, caption);

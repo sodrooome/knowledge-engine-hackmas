@@ -1,7 +1,6 @@
 // Festive Hack-mas mode: falling snow, a sticker on the brand, a snowflake brand dot.
-// Off by default; remembered. Snow is skipped for people who prefer reduced motion.
+// Snow is skipped for people who prefer reduced motion.
 const root = document.documentElement;
-const button = document.getElementById("festive");
 let canvas = null;
 let frame = 0;
 
@@ -56,21 +55,9 @@ function stopSnow() {
   canvas = null;
 }
 
-function apply(on) {
+/** Festive mode is the theme button's third state (see theme.js): snow, sticker, ✱ dot. */
+export function setFestive(on) {
   root.classList.toggle("festive", on);
-  button.setAttribute("aria-pressed", String(on));
-  button.title = on ? "Festive mode: on" : "Festive mode";
   if (on && !canvas) startSnow();
   if (!on) stopSnow();
-}
-
-export function toggleFestive() {
-  const on = !root.classList.contains("festive");
-  localStorage.setItem("festive", on ? "on" : "off");
-  apply(on);
-}
-
-export function initFestive() {
-  button.addEventListener("click", toggleFestive);
-  apply(localStorage.getItem("festive") === "on");
 }

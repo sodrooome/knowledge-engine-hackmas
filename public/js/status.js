@@ -26,7 +26,7 @@ function render(h) {
   // ok = no answers yet or the last one worked; warn = the last answer failed
   pill.dataset.state = last && !last.ok ? "warn" : "ok";
   label.textContent = h.onSprite ? `Sprite · ${h.host}` : "Local";
-  pill.title = h.onSprite
+  pill.dataset.tip = h.onSprite
     ? `Running on a Fly.io Sprite (${h.host})`
     : "Running locally";
 

@@ -2,6 +2,8 @@
 import { getProfile, saveProfile, testEmbedding } from "./api.js";
 import { renderAvatar, squareImage } from "./avatar.js";
 import { el } from "./dom.js";
+import "./tooltip.js";
+import { initChats, renderAccount } from "./chats.js";
 import { initTheme } from "./theme.js";
 import { toast } from "./toast.js";
 
@@ -64,6 +66,8 @@ function fill(p) {
   $("name").value = p.name;
   $("about").value = p.about;
   $("vault-notes").value = p.vaultNotes;
+  for (const box of form.querySelectorAll('input[name="habit"]'))
+    box.checked = (p.vaultHabits ?? []).includes(box.value);
   avatar = p.avatar;
   form.querySelector(
     `input[name="embed"][value="${p.embedding.own ? "own" : "env"}"]`,
@@ -102,6 +106,9 @@ async function submit(e) {
     name: $("name").value,
     about: $("about").value,
     vaultNotes: $("vault-notes").value,
+    vaultHabits: [...form.querySelectorAll('input[name="habit"]:checked')].map(
+      (box) => box.value,
+    ),
     avatar,
     embedding: own ? { use: "own", ...ownSettings() } : { use: "env" },
   };
@@ -111,7 +118,9 @@ async function submit(e) {
   button.disabled = true;
   button.textContent = modelChanged ? "Checking key…" : "Saving…";
   try {
-    fill(await saveProfile(body));
+    const savedProfile = await saveProfile(body);
+    fill(savedProfile);
+    renderAccount(savedProfile);
     toast("Profile saved.");
   } catch (err) {
     toast(`Couldn't save: ${err.message}`, { error: true });
@@ -122,6 +131,7 @@ async function submit(e) {
 }
 
 initTheme();
+initChats();
 $("name").addEventListener("input", () => {
   showAvatar();
   if (!$("name-error").hidden) checkName(); // clear the error as soon as it's fixed

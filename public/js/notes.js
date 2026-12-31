@@ -7,7 +7,6 @@ import { toast } from "./toast.js";
 
 const dialog = document.getElementById("notes-dialog");
 const list = document.getElementById("notes-list");
-const count = document.getElementById("notes-count");
 const picker = document.getElementById("files");
 const uploadLabel = document.getElementById("upload-label");
 
@@ -82,8 +81,6 @@ async function refresh() {
     );
     return;
   }
-  count.hidden = notes.length === 0;
-  count.textContent = notes.length;
   list.replaceChildren(
     ...(notes.length
       ? notes.map(noteRow)
@@ -131,12 +128,11 @@ export async function uploadFiles(files, { input, label } = {}) {
 }
 
 export function initNotes() {
-  // Header "notes" link and the composer's "+" both open the dialog.
-  for (const id of ["notes-open", "add-notes"])
-    document.getElementById(id).addEventListener("click", () => {
-      refresh();
-      dialog.showModal();
-    });
+  // The composer's "+" opens the dialog (the command palette clicks it too).
+  document.getElementById("add-notes").addEventListener("click", () => {
+    refresh();
+    dialog.showModal();
+  });
   document
     .getElementById("notes-close")
     .addEventListener("click", () => dialog.close());
@@ -148,5 +144,4 @@ export function initNotes() {
     await uploadFiles([...picker.files], { input: picker, label: uploadLabel });
     picker.value = "";
   });
-  refresh(); // fills the count badge on load
 }
