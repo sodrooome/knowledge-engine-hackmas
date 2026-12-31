@@ -195,7 +195,9 @@
 
       /* hero */
       .hero {
-        padding: 3.5rem 0 4.5rem;
+        /* top/bottom only: the sides come from .wrap */
+        padding-top: 3.5rem;
+        padding-bottom: 4.5rem;
       }
       .hero h1 {
         max-width: 14ch;
@@ -459,6 +461,81 @@
         border: 0;
       }
 
+      /* footer links: Claude (brand mark + name) and GitHub (icon only); icons from Simple Icons */
+      .foot-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        vertical-align: middle;
+        color: var(--gray);
+        text-decoration: none;
+      }
+      .foot-link svg {
+        width: 1.1rem;
+        height: 1.1rem;
+        fill: currentColor;
+      }
+      .foot-link.claude svg {
+        fill: #d97757; /* Claude's brand color */
+      }
+      .foot-link.github svg {
+        width: 1.3rem;
+        height: 1.3rem;
+      }
+      .foot-link:hover,
+      .foot-link:focus-visible {
+        color: var(--dark);
+      }
+      /* FAQ accordion */
+      .faq {
+        max-width: 46rem;
+        border-top: 1px solid var(--lightgray);
+      }
+      .faq details {
+        border-bottom: 1px solid var(--lightgray);
+      }
+      .faq summary {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        padding: 1.1rem 0;
+        color: var(--dark);
+        font: 700 1.3rem/1.3 var(--headerFont);
+        list-style: none;
+        cursor: pointer;
+      }
+      .faq summary::-webkit-details-marker {
+        display: none;
+      }
+      .faq summary::after {
+        content: "+";
+        flex: none;
+        color: var(--gray);
+        font: 400 1.4rem/1 var(--codeFont);
+        transition: transform 0.2s;
+      }
+      .faq details[open] summary::after {
+        transform: rotate(45deg); /* + becomes × */
+      }
+      .faq summary:hover::after,
+      .faq summary:focus-visible::after {
+        color: var(--tertiary);
+      }
+      .faq summary:focus-visible {
+        outline: 2px solid var(--tertiary);
+        outline-offset: 2px;
+      }
+      .faq details p {
+        margin: -0.25rem 0 1.25rem;
+        color: var(--darkgray);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .faq summary::after {
+          transition: none;
+        }
+      }
+
       footer {
         padding: 2.5rem 0 3rem;
         border-top: 1px solid var(--lightgray);
@@ -495,6 +572,7 @@
           <a href="#features">features</a>
           <a href="#how">how it works</a>
           <a href="#demo">demo</a>
+          <a href="#faq">faq</a>
           <a href="https://github.com/sodrooome/knowledge-engine-hackmas"
             >github</a
           >
@@ -758,6 +836,66 @@ flowchart TB
           </figure>
         </div>
       </section>
+
+      <section id="faq" aria-labelledby="faq-title">
+        <div class="wrap">
+          <div class="label">faq</div>
+          <h2 id="faq-title">Questions, answered.</h2>
+          <!-- Native accordion: details elements with one name open one at a time. -->
+          <div class="faq">
+            <details name="faq" open>
+              <summary>Is it free?</summary>
+              <p>
+                Yes. It's open source under the MIT license, with no signups or
+                paywalls. You host it yourself and pay only for your own Claude
+                and embedding usage.
+              </p>
+            </details>
+            <details name="faq">
+              <summary>Where does my data live?</summary>
+              <p>
+                On your Sprite's disk (or your laptop): your notes, the LanceDB
+                index, and your profile. There's no third-party database and no
+                account.
+              </p>
+            </details>
+            <details name="faq">
+              <summary>
+                What gets sent to Claude and the embedding provider?
+              </summary>
+              <p>
+                Claude gets your question, the matching excerpts, any notes it
+                opens, and your profile. The embedding provider gets note chunks
+                when they're indexed and your questions when you search. Logs
+                keep timings only, never question text or note contents.
+              </p>
+            </details>
+            <details name="faq">
+              <summary>Do I need Obsidian?</summary>
+              <p>
+                No. Any folder of Markdown files works. Obsidian's
+                <code>[[links]]</code> and <code>#tags</code> are what power the
+                link graph.
+              </p>
+            </details>
+            <details name="faq">
+              <summary>Can I run it without a Sprite?</summary>
+              <p>
+                Yes. <code>make demo</code> runs it locally on the bundled demo
+                vault; you need Anthropic credentials and an OpenRouter key. The
+                Sprite adds the Claude connector and always-on hosting.
+              </p>
+            </details>
+            <details name="faq">
+              <summary>Is it safe to share the URL?</summary>
+              <p>
+                Not yet: the app has no login of its own. Keep the Sprite URL
+                private (the default) and use it as your personal agent.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer>
@@ -769,9 +907,28 @@ flowchart TB
           ></a
         >
         ·
-        <a href="https://github.com/sodrooome/knowledge-engine-hackmas"
-          >Source on GitHub</a
+        <a
+          class="foot-link claude"
+          href="https://claude.com/"
+          title="Powered with Claude"
+          ><span>powered with</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"
+            /></svg
+          ><span>Claude</span></a
         >
+        ·
+        <a
+          class="foot-link github"
+          href="https://github.com/sodrooome/knowledge-engine-hackmas"
+          title="Source on GitHub"
+          aria-label="Source on GitHub"
+          ><svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+            /></svg
+        ></a>
       </div>
     </footer>
     <!-- Mermaid draws the architecture diagram; colors come from the page's CSS tokens. -->

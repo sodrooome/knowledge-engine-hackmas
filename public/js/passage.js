@@ -1,4 +1,5 @@
 // The right-hand panel: shows a cited passage or a whole uploaded note.
+// It stays hidden until the first one is opened.
 import { el } from "./dom.js";
 import { graphPreview } from "./graph.js";
 
@@ -12,6 +13,7 @@ function show(label, title, meta, text) {
     graphPreview(title), // title is the vault-relative path
     el("pre", null, text),
   );
+  panel.hidden = false; // first citation opened: the panel appears
   panel.scrollTop = 0;
 }
 

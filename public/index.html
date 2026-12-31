@@ -19,8 +19,80 @@
     <script type="module" src="/js/main.js"></script>
   </head>
   <body>
+    <!-- chat history: saved on the server, newest first, grouped by day -->
+    <nav id="chat-sidebar" class="chat-sidebar" aria-label="Chats">
+      <a class="btn new-chat" href="/" id="new-chat">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        New chat
+      </a>
+      <div id="chat-list" class="chat-list"></div>
+      <!-- account, like ChatGPT/Claude: avatar and name at the bottom, opening Profile and Usage -->
+      <button
+        class="account-btn"
+        id="account-btn"
+        type="button"
+        popovertarget="account-menu"
+        aria-haspopup="menu"
+      >
+        <span class="avatar avatar-sm" id="nav-avatar" aria-hidden="true"
+          >?</span
+        >
+        <span class="account-name" id="account-name">Your profile</span>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m7 15 5 5 5-5M7 9l5-5 5 5" />
+        </svg>
+      </button>
+    </nav>
+    <div id="account-menu" class="account-menu" popover role="menu">
+      <a href="/profile" role="menuitem"
+        ><b>Profile</b><span>name, notes, embeddings</span></a
+      >
+      <a href="/usage" role="menuitem"
+        ><b>Usage</b><span>tokens and cost</span></a
+      >
+    </div>
     <main>
       <header>
+        <button
+          class="nav-link icon-link"
+          id="sidebar-toggle"
+          type="button"
+          aria-controls="chat-sidebar"
+          aria-expanded="true"
+          aria-label="Toggle chat history"
+          data-tip="Chat history"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <!-- Lucide "panel-left" (ISC license, lucide.dev) -->
+            <rect width="18" height="18" x="3" y="3" rx="2" />
+            <path d="M9 3v18" />
+          </svg>
+        </button>
         <a class="brand" href="/" aria-label="knowledge.engine home"
           >knowledge<span class="dot">.</span>engine</a
         >
@@ -41,42 +113,15 @@
             id="palette-open"
             type="button"
             aria-label="Open command palette"
-            title="Command palette"
+            data-tip="Command palette"
           >
             <kbd id="palette-key">Ctrl K</kbd>
-          </button>
-          <button class="nav-link" id="notes-open" type="button">
-            notes <span class="count" id="notes-count" hidden></span>
-          </button>
-          <button
-            class="nav-link icon-link"
-            id="festive"
-            type="button"
-            aria-pressed="false"
-            aria-label="Festive mode"
-            title="Festive mode"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <!-- Lucide "tree-pine" (ISC license, lucide.dev) -->
-              <path
-                d="m17 14 3 3.3a1 1 0 0 1-.7 1.7H4.7a1 1 0 0 1-.7-1.7L7 14h-.3a1 1 0 0 1-.7-1.7L9 9h-.2A1 1 0 0 1 8 7.3L12 3l4 4.3a1 1 0 0 1-.8 1.7H15l3 3.3a1 1 0 0 1-.7 1.7z"
-              />
-              <path d="M12 22v-3" />
-            </svg>
           </button>
           <button
             class="nav-link icon-link"
             id="theme"
             type="button"
-            aria-label="Switch to dark mode"
+            aria-label="Theme"
           >
             <svg
               class="icon-moon"
@@ -104,15 +149,23 @@
                 d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
               />
             </svg>
+            <svg
+              class="icon-tree"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <!-- Lucide "tree-pine" (ISC license, lucide.dev) -->
+              <path
+                d="m17 14 3 3.3a1 1 0 0 1-.7 1.7H4.7a1 1 0 0 1-.7-1.7L7 14h-.3a1 1 0 0 1-.7-1.7L9 9h-.2A1 1 0 0 1 8 7.3L12 3l4 4.3a1 1 0 0 1-.8 1.7H15l3 3.3a1 1 0 0 1-.7 1.7z"
+              />
+              <path d="M12 22v-3" />
+            </svg>
           </button>
-          <a
-            class="avatar avatar-sm"
-            id="nav-avatar"
-            href="/profile"
-            aria-label="Your profile"
-            title="Your profile"
-            >?</a
-          >
         </nav>
       </header>
       <div id="log" aria-live="polite">
@@ -208,7 +261,7 @@
               id="add-notes"
               type="button"
               aria-label="Add notes"
-              title="Add notes"
+              data-tip="Add notes"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -237,7 +290,7 @@
               class="ask"
               type="submit"
               aria-label="Send"
-              title="Send"
+              data-tip="Send"
               disabled
             >
               <svg
@@ -268,10 +321,8 @@
         </div>
       </form>
     </main>
-    <aside id="passage" aria-label="Passage">
-      <div class="label">source passage</div>
-      <p class="empty">Click a citation to see the passage it came from.</p>
-    </aside>
+    <!-- hidden until a citation, source or note is opened; the chat takes the space until then -->
+    <aside id="passage" aria-label="Passage" hidden></aside>
 
     <!-- server status (popover, opened by the pill in the header) -->
     <div id="status-panel" class="status-panel" popover>

@@ -72,6 +72,7 @@ const EMPTY_PROFILE = {
   name: "",
   about: "",
   vaultNotes: "",
+  vaultHabits: [], // keys of VAULT_HABITS, picked on the profile page
   avatar: null,
   embedding: null, // { baseUrl, model, apiKey } overrides EMBEDDING_* from .env
 };
@@ -84,6 +85,163 @@ try {
 } catch (err) {
   if (err.code !== "ENOENT")
     log.warn("profile unreadable, using defaults", { err });
+}
+
+// Chat history: one JSON file per conversation, next to the profile (same disk, same privacy).
+const CHATS_DIR = resolve(
+  process.env.CHATS_PATH ?? join(dirname(PROFILE_PATH), "chats"),
+);
+const CHAT_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const chatFile = (id) => join(CHATS_DIR, `${id}.json`);
+const readChat = async (id) => JSON.parse(await readFile(chatFile(id), "utf8"));
+async function writeChat(chat) {
+  await mkdir(CHATS_DIR, { recursive: true });
+  await writeFile(chatFile(chat.id), JSON.stringify(chat), { mode: 0o600 });
+}
+
+/** Append one finished turn; the first turn creates the chat, titled by its question. */
+async function saveTurn(id, turn) {
+  const chat = await readChat(id).catch((err) => {
+    if (err.code !== "ENOENT") throw err;
+    return {
+      id,
+      title: turn.question.slice(0, 80),
+      created: turn.at,
+      turns: [],
+    };
+  });
+  chat.turns.push(turn);
+  chat.updated = turn.at;
+  await writeChat(chat);
+}
+
+/**
+ * Chats for the sidebar, newest first.
+ * ponytail: reads every chat file per call; keep an index file if histories get large.
+ */
+async function listChats() {
+  const files = await readdir(CHATS_DIR).catch((err) => {
+    if (err.code === "ENOENT") return [];
+    throw err;
+  });
+  const chats = await Promise.all(
+    files
+      .filter((f) => CHAT_ID.test(f.replace(/\.json$/, "")))
+      .map(async (f) => {
+        try {
+          const { id, title, created, updated, turns } = JSON.parse(
+            await readFile(join(CHATS_DIR, f), "utf8"),
+          );
+          return { id, title, created, updated, turns: turns.length };
+        } catch {
+          return null; // unreadable file: leave it out of the list
+        }
+      }),
+  );
+  return chats
+    .filter(Boolean)
+    .sort((a, b) => b.updated.localeCompare(a.updated));
+}
+
+// Usage: tokens per UTC day and model, for the usage page. Counts only, never content.
+// Claude counts come from the API's usage; embedding tokens are estimated (~4 characters a
+// token), since the embedding client doesn't return the provider's count.
+const USAGE_PATH = resolve(
+  process.env.USAGE_PATH ?? join(dirname(PROFILE_PATH), "usage.json"),
+);
+// USD per million tokens, for the cost estimate. Models not listed show no cost.
+const PRICES = { "claude-opus-5-6": { input: 4, output: 20 } };
+let usage = { days: {} }; // { days: { "YYYY-MM-DD": { claude: {model: {...}}, embedding: {model: {...}} } } }
+try {
+  usage = JSON.parse(readFileSync(USAGE_PATH, "utf8"));
+} catch (err) {
+  if (err.code !== "ENOENT")
+    log.warn("usage file unreadable, starting over", { err });
+}
+let usageTimer;
+/** ponytail: writes at most every 2 s, so a crash can lose the last 2 s of counts. */
+function saveUsageSoon() {
+  usageTimer ??= setTimeout(async () => {
+    usageTimer = undefined;
+    try {
+      await mkdir(dirname(USAGE_PATH), { recursive: true });
+      await writeFile(USAGE_PATH, JSON.stringify(usage), { mode: 0o600 });
+    } catch (err) {
+      log.error("usage save failed", { err });
+    }
+  }, 2000);
+}
+function addUsage(kind, model, counts) {
+  const day = new Date().toISOString().slice(0, 10);
+  const byModel = ((usage.days[day] ??= {})[kind] ??= {});
+  const row = (byModel[model] ??= {});
+  for (const [k, v] of Object.entries(counts)) row[k] = (row[k] ?? 0) + v;
+  saveUsageSoon();
+}
+/** Count every embedding call the server makes (searches, uploads). */
+function metered(runtime) {
+  const embed = runtime.provider.embed.bind(runtime.provider);
+  runtime.provider.embed = async (texts, task) => {
+    const vectors = await embed(texts, task);
+    const chars = texts.reduce((n, t) => n + t.length, 0);
+    addUsage("embedding", runtime.provider.model, {
+      requests: 1,
+      texts: texts.length,
+      tokens: Math.ceil(chars / 4),
+    });
+    return vectors;
+  };
+  return runtime;
+}
+const cost = (model, input, output) =>
+  PRICES[model]
+    ? (input * PRICES[model].input + output * PRICES[model].output) / 1e6
+    : null;
+
+/** Daily totals for the last `range` days (oldest first, empty days included), plus per-model totals. */
+function usageReport(range) {
+  const days = [];
+  const models = { claude: {}, embedding: {} };
+  let unpriced = false;
+  for (let i = range - 1; i >= 0; i--) {
+    const date = new Date(Date.now() - i * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const day = usage.days[date] ?? {};
+    const claude = { requests: 0, input: 0, output: 0, cost: 0 };
+    for (const [model, r] of Object.entries(day.claude ?? {})) {
+      const c = cost(model, r.input ?? 0, r.output ?? 0);
+      if (c === null) unpriced = true;
+      claude.requests += r.requests ?? 0;
+      claude.input += r.input ?? 0;
+      claude.output += r.output ?? 0;
+      claude.cost += c ?? 0;
+      const m = (models.claude[model] ??= {
+        requests: 0,
+        input: 0,
+        output: 0,
+        cost: c === null ? null : 0,
+      });
+      m.requests += r.requests ?? 0;
+      m.input += r.input ?? 0;
+      m.output += r.output ?? 0;
+      if (m.cost !== null) m.cost += c;
+    }
+    const embedding = { requests: 0, texts: 0, tokens: 0 };
+    for (const [model, r] of Object.entries(day.embedding ?? {})) {
+      for (const k of ["requests", "texts", "tokens"])
+        embedding[k] += r[k] ?? 0;
+      const m = (models.embedding[model] ??= {
+        requests: 0,
+        texts: 0,
+        tokens: 0,
+      });
+      for (const k of ["requests", "texts", "tokens"]) m[k] += r[k] ?? 0;
+    }
+    days.push({ date, claude, embedding });
+  }
+  return { range, days, models, unpriced, prices: PRICES };
 }
 
 /** Env for the RAG runtime: .env values, overridden by the profile's own embedding settings. */
@@ -100,7 +258,7 @@ function ragEnv(embedding = profile.embedding) {
 function getRuntime() {
   runtimePromise ??= (async () => {
     const started = performance.now();
-    const rt = await bootstrapRag({ env: ragEnv() });
+    const rt = metered(await bootstrapRag({ env: ragEnv() }));
     log.info("rag runtime ready", {
       embeddingModel: rt.provider.model,
       dimensions: rt.dimensions,
@@ -480,6 +638,14 @@ async function ask(history, send, rlog, signal, modeName) {
       }
     }
     final = await stream.finalMessage();
+    addUsage("claude", final.model, {
+      requests: 1,
+      input:
+        final.usage.input_tokens +
+        (final.usage.cache_creation_input_tokens ?? 0) +
+        (final.usage.cache_read_input_tokens ?? 0),
+      output: final.usage.output_tokens,
+    });
     inputTokens += final.usage.input_tokens;
     outputTokens += final.usage.output_tokens;
     // Run tools only on a tool_use stop (a refusal or fallback can leave a partial call behind).
@@ -869,6 +1035,9 @@ async function handleAsk(req, res, rlog) {
   if (!validHistory(body?.history)) throw new HttpError(400, "Invalid history");
   const mode = body.mode ?? "default";
   if (!Object.hasOwn(MODES, mode)) throw new HttpError(400, "Invalid mode");
+  if (body.chatId != null && !CHAT_ID.test(body.chatId))
+    throw new HttpError(400, "Invalid chat id");
+  const chatId = body.chatId ?? randomUUID();
 
   // The browser's Stop button closes the request; abort Claude's stream when that happens.
   const controller = new AbortController();
@@ -881,14 +1050,41 @@ async function handleAsk(req, res, rlog) {
     "content-type": "application/x-ndjson; charset=utf-8",
     "cache-control": "no-cache",
   });
+  // The turn as the chat history keeps it: what the browser was shown, minus thinking.
+  const turn = {
+    at: new Date().toISOString(),
+    mode,
+    question: body.history.at(-1).content,
+    answer: "",
+    sources: [],
+    steps: [],
+    clarify: null,
+  };
   const send = (event) => {
+    if (event.type === "text") turn.answer += event.text;
+    else if (event.type === "sources") turn.sources.push(...event.sources);
+    else if (event.type === "search" || event.type === "read")
+      turn.steps.push(event);
+    else if (event.type === "clarify")
+      turn.clarify = { question: event.question, options: event.options };
     if (!res.destroyed) res.write(JSON.stringify(event) + "\n");
   };
+  // Saves what was answered so far, also when the user pressed Stop. Failed turns aren't kept.
+  const save = async () => {
+    if (!turn.answer && !turn.clarify) return;
+    try {
+      await saveTurn(chatId, turn);
+    } catch (err) {
+      rlog.error("chat save failed", { err });
+    }
+  };
+  send({ type: "chat", id: chatId });
   try {
     await ask(body.history, send, rlog, controller.signal, mode);
   } catch (e) {
     if (controller.signal.aborted) {
       rlog.info("ask stopped by client");
+      await save();
       return;
     }
     rlog.error("ask failed", { err: e });
@@ -902,8 +1098,41 @@ async function handleAsk(req, res, rlog) {
       message: e instanceof Error ? e.message : String(e),
     });
   }
+  await save();
   send({ type: "done" });
   res.end();
+}
+
+/** /api/chats/<id>: open, rename (PATCH {title}) or delete one chat. */
+async function handleChat(req, res, rlog, id) {
+  if (!CHAT_ID.test(id)) throw new HttpError(400, "Invalid chat id.");
+  try {
+    if (req.method === "GET") return sendJson(res, 200, await readChat(id));
+    if (req.method === "DELETE") {
+      await unlink(chatFile(id));
+      rlog.info("chat deleted");
+      return sendJson(res, 200, { id, deleted: true });
+    }
+    if (req.method === "PATCH") {
+      let body;
+      try {
+        body = await readJson(req);
+      } catch (e) {
+        throw new HttpError(400, e.message);
+      }
+      const title = typeof body?.title === "string" ? body.title.trim() : "";
+      if (!title || title.length > 120)
+        throw new HttpError(400, "A title needs 1 to 120 characters.");
+      const chat = await readChat(id);
+      chat.title = title;
+      await writeChat(chat);
+      return sendJson(res, 200, { id, title });
+    }
+  } catch (err) {
+    if (err.code === "ENOENT") throw new HttpError(404, "Chat not found.");
+    throw err;
+  }
+  throw new HttpError(405, "Method not allowed.");
 }
 
 /** Status pill data: where it runs, models, index size, uptime, recent answer timings. */
@@ -941,13 +1170,24 @@ async function health() {
   };
 }
 
+/** How a vault can be organized: the profile page's choices, as the agent reads them. */
+const VAULT_HABITS = {
+  topics: "folders by topic",
+  single: "everything in one folder",
+  dated: "daily or dated notes",
+  links: "notes link to each other with [[wikilinks]]",
+  tags: "#tags",
+  index: "a start-here note that lists the others",
+};
+
 /** What the agent knows about the user, appended to the system prompt. */
 function profilePrompt() {
   const parts = [
     profile.name && `Name: ${profile.name}`,
     profile.about && `About them: ${profile.about}`,
-    profile.vaultNotes &&
-      `How they organize their vault: ${profile.vaultNotes}`,
+    profile.vaultHabits?.length &&
+      `How their notes are organized: ${profile.vaultHabits.map((h) => VAULT_HABITS[h]).join("; ")}`,
+    profile.vaultNotes && `More about their notes: ${profile.vaultNotes}`,
   ].filter(Boolean);
   return parts.length
     ? `\n\nAbout the user (from their profile; use it to personalize, address them by name when natural):\n<profile>\n${parts.join("\n")}\n</profile>`
@@ -1035,6 +1275,14 @@ async function handleProfile(req, res, rlog) {
   )
     throw new HttpError(400, "Name, about, or vault notes are too long.");
   if (!body.name.trim()) throw new HttpError(400, "Your name is required.");
+  const habits = body.vaultHabits ?? [];
+  if (
+    !Array.isArray(habits) ||
+    !habits.every(
+      (h) => typeof h === "string" && Object.hasOwn(VAULT_HABITS, h),
+    )
+  )
+    throw new HttpError(400, "Unknown note organization choice.");
   if (
     body.avatar !== null &&
     !(textField(body.avatar, 300_000) && AVATAR.test(body.avatar))
@@ -1056,7 +1304,7 @@ async function handleProfile(req, res, rlog) {
   let next;
   if (embeddingChanged) {
     try {
-      next = await bootstrapRag({ env: ragEnv(embedding) });
+      next = metered(await bootstrapRag({ env: ragEnv(embedding) }));
     } catch (err) {
       rlog.warn("embedding check failed", { err });
       throw new HttpError(400, `Embedding check failed: ${err.message}`);
@@ -1067,6 +1315,7 @@ async function handleProfile(req, res, rlog) {
     name: body.name.trim(),
     about: body.about.trim(),
     vaultNotes: body.vaultNotes.trim(),
+    vaultHabits: [...new Set(habits)],
     avatar: body.avatar,
     embedding,
   };
@@ -1097,12 +1346,27 @@ async function route(req, res, rlog) {
     });
     return res.end(await readFile(file));
   }
-  if (pathname === "/profile" && req.method === "GET") {
+  if (
+    (pathname === "/profile" || pathname === "/usage") &&
+    req.method === "GET"
+  ) {
     res.writeHead(200, {
       "content-type": CONTENT_TYPES[".html"],
       "cache-control": "no-cache",
     });
-    return res.end(await readFile(join(PUBLIC_DIR, "profile.html")));
+    return res.end(
+      await readFile(join(PUBLIC_DIR, `${pathname.slice(1)}.html`)),
+    );
+  }
+  if (pathname === "/api/usage" && req.method === "GET") {
+    const range = Number(
+      new URL(req.url, "http://localhost").searchParams.get("days"),
+    );
+    return sendJson(
+      res,
+      200,
+      usageReport([7, 30, 90].includes(range) ? range : 30),
+    );
   }
   if (pathname === "/api/health" && req.method === "GET")
     return sendJson(res, 200, await health());
@@ -1133,6 +1397,10 @@ async function route(req, res, rlog) {
     if (req.method === "POST") return handleUpload(req, res, rlog);
     throw new HttpError(405, "Method not allowed.");
   }
+  if (pathname === "/api/chats" && req.method === "GET")
+    return sendJson(res, 200, { chats: await listChats() });
+  const chatMatch = pathname.match(/^\/api\/chats\/([^/]+)$/);
+  if (chatMatch) return handleChat(req, res, rlog, chatMatch[1]);
   const match = pathname.match(/^\/api\/notes\/([^/]+)$/);
   if (match) return handleNote(req, res, rlog, noteNameFrom(match[1]));
   throw new HttpError(404, "Not found.");

@@ -1,9 +1,10 @@
 // Question box, streamed answers, agent search steps, clickable citations, and the Stop button.
-import { ask, getSuggestions } from "./api.js";
+import { ask, getChat, getSuggestions } from "./api.js";
 import { attachCiteCard } from "./citecard.js";
 import { el } from "./dom.js";
 import { renderMarkdown } from "./markdown.js";
 import { showPassage } from "./passage.js";
+import { toast } from "./toast.js";
 
 const log = document.getElementById("log");
 const form = document.getElementById("ask-form");
@@ -11,6 +12,9 @@ const input = document.getElementById("question");
 const sendButton = form.querySelector(".ask");
 
 const history = []; // [{role, content}], user/assistant pairs
+// The saved chat this page shows (?chat=<id>); null until the first answer of a new chat.
+let chatId = new URLSearchParams(location.search).get("chat");
+const MAX_HISTORY = 29; // messages sent per question: the last 14 turns + the new question
 let busy = false;
 let controller = null; // aborts the in-flight answer
 
@@ -22,7 +26,7 @@ function syncSend() {
   sendButton.disabled = !busy && input.value.trim() === "";
   const label = busy ? "Stop" : "Send";
   sendButton.setAttribute("aria-label", label);
-  sendButton.title = label;
+  sendButton.dataset.tip = label;
 }
 
 /** Render the answer's Markdown; [n] becomes a button that opens source n. */
@@ -55,7 +59,7 @@ function addSources(box, newSources) {
     const row = el("button", "source");
     row.type = "button";
     row.dataset.n = source.n;
-    row.title = source.path;
+    row.dataset.tip = source.path;
     row.setAttribute("aria-pressed", "false");
     row.append(
       el("span", "source-n", String(source.n)),
@@ -119,18 +123,11 @@ function renderClarify(answer, { question, options }) {
   answer.append(box);
 }
 
-async function submit(question) {
-  busy = true;
-  controller = new AbortController();
-  syncSend();
+/** The question bubble and an empty answer block, appended to the log. */
+function addTurn(question, mode) {
   document.querySelector(".intro")?.remove();
-  // Older clarifying questions can't be answered once the conversation moves on.
-  for (const b of log.querySelectorAll(".clarify button")) b.disabled = true;
-
-  const mode = currentMode();
   const q = el("div", "q", question);
   if (mode === "thinker") q.append(el("span", "q-mode", "thinker"));
-  log.append(q);
   const answer = el("div", "a");
   const status = el(
     "div",
@@ -145,14 +142,98 @@ async function submit(question) {
   const textNode = el("div", "text");
   const sourcesBox = el("div", "sources");
   answer.append(status, thinking, steps, textNode, sourcesBox);
-  log.append(answer);
-  scrollToEnd();
-
-  const addStep = (label) => {
-    steps.append(el("li", null, label));
-    answer.prepend(status); // status may have been removed by earlier text
-    scrollToEnd();
+  log.append(q, answer);
+  const addStep = (step) => {
+    steps.append(
+      el(
+        "li",
+        null,
+        step.type === "search"
+          ? `Searched for “${step.query}”`
+          : `Read ${fileName(step.path)}`,
+      ),
+    );
   };
+  return {
+    answer,
+    status,
+    thinking,
+    thinkingText,
+    addStep,
+    textNode,
+    sourcesBox,
+  };
+}
+
+/** What the assistant said, as sent back to Claude: the answer plus any clarifying question. */
+const assistantContent = (text, clarify) =>
+  [
+    text,
+    clarify &&
+      `${clarify.question}\n${clarify.options.map((o) => `- ${o}`).join("\n")}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+/** Show a saved chat (from ?chat=<id>) and continue it. */
+async function restoreChat(id) {
+  let chat;
+  try {
+    chat = await getChat(id);
+  } catch (err) {
+    toast(`Couldn't open that chat: ${err.message}`, { error: true });
+    chatId = null;
+    window.history.replaceState(null, "", "/");
+    return;
+  }
+  document.title = `${chat.title} · knowledge.engine`;
+  chat.turns.forEach((turn, i) => {
+    const view = addTurn(turn.question, turn.mode);
+    view.status.remove();
+    turn.steps.forEach(view.addStep);
+    addSources(view.sourcesBox, turn.sources);
+    if (turn.answer) {
+      renderAnswer(view.textNode, turn.answer, turn.sources, view.sourcesBox);
+      markUncited(view.sourcesBox, turn.answer);
+    }
+    if (turn.clarify) {
+      renderClarify(view.answer, turn.clarify);
+      // only the last turn's question can still be answered
+      if (i < chat.turns.length - 1)
+        for (const b of view.answer.querySelectorAll(".clarify button"))
+          b.disabled = true;
+    }
+    history.push(
+      { role: "user", content: turn.question },
+      {
+        role: "assistant",
+        content: assistantContent(turn.answer, turn.clarify),
+      },
+    );
+  });
+  scrollToEnd();
+}
+
+async function submit(question) {
+  busy = true;
+  controller = new AbortController();
+  syncSend();
+  // Older clarifying questions can't be answered once the conversation moves on.
+  for (const b of log.querySelectorAll(".clarify button")) b.disabled = true;
+
+  const mode = currentMode();
+  const {
+    answer,
+    status,
+    thinking,
+    thinkingText,
+    addStep,
+    textNode,
+    sourcesBox,
+  } = addTurn(question, mode);
+  // Sources stay hidden while the answer streams (citations already work), then show at the end.
+  sourcesBox.hidden = true;
+  scrollToEnd();
 
   history.push({ role: "user", content: question });
   let text = "";
@@ -160,22 +241,30 @@ async function submit(question) {
   const sources = [];
   try {
     await ask(
-      history,
+      history.slice(-MAX_HISTORY),
       mode,
+      chatId,
       (event) => {
-        if (event.type === "sources") {
+        if (event.type === "chat") {
+          if (event.id !== chatId) {
+            chatId = event.id; // a new chat: keep its address, so a reload reopens it
+            window.history.replaceState(null, "", `/?chat=${chatId}`);
+          }
+        } else if (event.type === "sources") {
           sources.push(...event.sources);
           addSources(sourcesBox, event.sources);
           if (!text)
             status.textContent = sources.length
               ? "Thinking…"
               : "No matching notes yet, thinking…";
-        } else if (event.type === "search") {
-          addStep(`Searched for “${event.query}”`);
-          status.textContent = "Searching your notes again…";
-        } else if (event.type === "read") {
-          addStep(`Read ${event.path.split("/").pop()}`);
-          status.textContent = "Reading…";
+        } else if (event.type === "search" || event.type === "read") {
+          addStep(event);
+          answer.prepend(status); // status may have been removed by earlier text
+          status.textContent =
+            event.type === "search"
+              ? "Searching your notes again…"
+              : "Reading…";
+          scrollToEnd();
         } else if (event.type === "thinking") {
           thinking.hidden = false;
           thinkingText.textContent += event.text;
@@ -203,14 +292,11 @@ async function submit(question) {
   }
   status.remove();
   if (text) markUncited(sourcesBox, text);
+  sourcesBox.hidden = false; // also after Stop or an error, to show what was found
+  sourcesBox.classList.add("revealed");
+  scrollToEnd();
   // A clarifying question is the assistant's turn; the user's pick becomes the next question.
-  const reply = [
-    text,
-    clarify &&
-      `${clarify.question}\n${clarify.options.map((o) => `- ${o}`).join("\n")}`,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+  const reply = assistantContent(text, clarify);
   if (reply) history.push({ role: "assistant", content: reply });
   else history.pop(); // keep user/assistant turns paired
 
@@ -275,5 +361,6 @@ export function initChat() {
   }
   syncMode();
   syncSend();
-  loadSuggestions();
+  if (chatId) restoreChat(chatId);
+  else loadSuggestions();
 }
