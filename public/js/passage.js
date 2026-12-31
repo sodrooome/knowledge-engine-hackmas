@@ -2,8 +2,16 @@
 // It stays hidden until the first one is opened.
 import { el } from "./dom.js";
 import { graphPreview } from "./graph.js";
+import { renderMarkdown } from "./markdown.js";
 
 const panel = document.getElementById("passage");
+
+/** Notes are Markdown: show them formatted, like answers ([n] stays plain text here). */
+function passageText(text) {
+  const box = el("div", "text");
+  box.append(renderMarkdown(text, () => null));
+  return box;
+}
 
 function show(label, title, meta, text) {
   panel.replaceChildren(
@@ -11,7 +19,7 @@ function show(label, title, meta, text) {
     el("div", "path", title),
     el("div", "meta", meta),
     graphPreview(title), // title is the vault-relative path
-    el("pre", null, text),
+    passageText(text),
   );
   panel.hidden = false; // first citation opened: the panel appears
   panel.scrollTop = 0;

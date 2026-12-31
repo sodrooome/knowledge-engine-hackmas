@@ -1,4 +1,5 @@
-// First-run onboarding: shown only while the index is empty.
+// First-run onboarding: shown only while the vault has no notes.
+// With notes, the "try asking" questions show instead (see loadSuggestions in chat.js).
 // 1. open the site (done)  2. upload a .md note  3. ask a question (asking removes the intro)
 import { getStatus } from "./api.js";
 import { uploadFiles } from "./notes.js";
@@ -14,15 +15,14 @@ function setStep(name, state) {
 }
 
 export async function initOnboarding() {
-  let chunks;
+  let notes;
   try {
-    ({ chunks } = await getStatus());
+    ({ notes } = await getStatus());
   } catch {
     return; // server not ready: keep the normal intro
   }
-  if (chunks > 0) return;
+  if (notes > 0) return;
 
-  document.querySelector(".examples").hidden = true;
   steps.hidden = false;
 
   const picker = document.getElementById("onboard-files");
@@ -36,8 +36,7 @@ export async function initOnboarding() {
     "notes-uploaded",
     () => {
       setStep("upload", "done");
-      setStep("ask", "active");
-      document.querySelector(".examples").hidden = false; // questions about the new note
+      setStep("ask", "active"); // "try asking" fills in with questions about the new note
       const question = document.getElementById("question");
       question.placeholder = "Ask about the note you just uploaded…";
       question.focus();

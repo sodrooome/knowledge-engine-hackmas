@@ -1,6 +1,6 @@
 # knowledge-engine-hackmas
 
-[![Built for Fly.io Hack-mas 2026](https://img.shields.io/badge/Built%20for-Fly.io%20Hack--mas%202026-5046e4?logo=flydotio&logoColor=white)](https://fly.io/hackmas/) [![Runs on a Fly.io Sprite](https://img.shields.io/badge/Runs%20on-Sprites-996bec?logo=flydotio&logoColor=white)](https://fly.io/sprites/)
+[![Built for Fly.io Hack-mas 2026](https://img.shields.io/badge/Built%20for-Fly.io%20Hack--mas%202026-5046e4?logo=flydotio&logoColor=white)](https://fly.io/hackmas/) [![Runs on a Fly.io Sprite](https://img.shields.io/badge/Runs%20on-Sprites-996bec?logo=flydotio&logoColor=white)](https://fly.io/sprites/) [![CI](https://github.com/sodrooome/knowledge-engine-hackmas/actions/workflows/ci.yml/badge.svg)](https://github.com/sodrooome/knowledge-engine-hackmas/actions/workflows/ci.yml)
 
 A personal agent for your Obsidian vault: ask a question, and Claude answers from your own notes with citations you can click. It runs on a [Fly.io Sprite](https://fly.io/sprites/), and every Claude call goes through a Sprites connector. Built for [Hack-mas 2026](https://fly.io/hackmas/).
 
@@ -8,12 +8,12 @@ A personal agent for your Obsidian vault: ask a question, and Claude answers fro
 
 - **Agent search:** the app searches once, then Claude may run up to 4 follow-up searches before answering.
 - **Thinker mode:** switch it on in the composer for harder questions. Claude thinks longer (shown in a collapsible block), takes up to 10 steps, reads whole notes, follows the links between them, and may ask you a clarifying question with clickable answers. Slower, and uses more tokens.
-- **Citations:** answers cite your own notes as sources. Click one to see the passage, file, heading, and lines.
+- **Citations:** answers cite your own notes as sources, listed closest match first. Click one to see the passage, formatted like the note, with its file, heading, and lines.
 - **Link graph (experimental):** an Obsidian-style graph of each cited note, with links, backlinks, and tags.
 - **Notes:** upload (via **+** or drag in) `.md` files, then view or delete them. They're searchable right away.
 - **Profile**: name, photo, about you, and how you organize your vault, which the agent uses to personalize answers. It can also store your own embedding key (BYOK). The key is checked before it's saved and never sent back to the browser.
 - **Status pill:** shows whether the app is on a Sprite, with a panel for models, index size, uptime, and recent answer times (timings only).
-- **Chat history:** chats are saved on the server and listed in a left sidebar by day. Reopen, rename, or delete them, and a reload keeps your place (`/?chat=<id>`).
+- **Chat history:** chats are saved on the server and listed in a left sidebar by day. Reopen, rename, or delete them, and a reload keeps your place (`/?chat=<id>`). The sidebar slides away when you don't need it.
 - **Usage** (`/usage`, from the profile page): Claude and embedding tokens per day as charts, with totals, an estimated Claude cost, and a per-model table. Counts only, never content.
 - **Command palette** (`Ctrl/⌘ + K`): switch mode, upload, open notes or the graph, toggle theme, or type a question and ask it.
 - **Live graph:** the fullscreen graph settles with animation, and you can drag nodes.
@@ -25,39 +25,13 @@ A personal agent for your Obsidian vault: ask a question, and Claude answers fro
 
 ## Architecture
 
-```mermaid
-flowchart TB
-  user(["You, in the browser"])
-
-  subgraph sprite["Fly.io Sprite"]
-    chat["server.mjs<br/>chat service"]
-    ke["knowledge-engine<br/>parse + chunk + embed"]
-    db[("LanceDB<br/>vector index")]
-    vault[/"Obsidian vault<br/>.md notes"/]
-    cc["Claude Code<br/>search_vault (MCP)"]
-  end
-
-  gw{{"Sprites connector<br/>Anthropic gateway"}}
-  claude["Claude Opus 5.6<br/>agent loop"]
-  emb["Embedding API<br/>OpenRouter or your key"]
-
-  user -- "question → streamed answer + citations" --> chat
-  vault -- "index / upload" --> ke
-  ke -- "vectors" --> db
-  ke <--> emb
-  chat -- "messages + tools" --> gw
-  gw --> claude
-  claude -. "search_notes + read_note + ask_user" .-> chat
-  chat -- "semantic search" --> db
-  chat -- "read whole note" --> vault
-  cc --> db
-```
+![Architecture: in your browser, you talk to the chat service on a Fly.io Sprite. The chat service reads whole notes from your Obsidian vault (1), and the vault is indexed or uploaded into the knowledge-engine service (2), which gets vectors from an embedding API or your own key and stores them in LanceDB. The chat service runs semantic searches on LanceDB, and Claude Code on the Sprite searches it too through search_vault. Messages and tool calls go through the Sprite connectors (Anthropic and OpenRouter gateway) to the agent loop, which calls back with search note, read note, and ask user.](docs/architecture.png)
 
 ## Run it on a Sprite
 
 Requires Node.js 20+ and an [OpenRouter](https://openrouter.ai/) key for embeddings (Anthropic has no embeddings API).
 
-1. **Connector:** in Fly.io, go to **Sprites -&gt; Connectors -&gt; Add connector -&gt; Anthropic**. Set the access policy to name prefix `prod-flyio-hackmas` and label `env:production`. The Sprite must match both.
+1. **Connector:** in Fly.io, go to Sprites -&gt; Connectors -&gt; Add connector -&gt; Anthropic. Set the access policy to name prefix `prod-flyio-hackmas` and label `env:production`. The Sprite must match both.
 2. **Install:**
    ```bash
    git clone https://github.com/sodrooome/knowledge-engine-hackmas.git && cd knowledge-engine-hackmas
@@ -115,7 +89,7 @@ Run `make` to list all targets (`index`, `query`, `serve`, `demo`, `agent`, `che
 | `GET`/`PATCH`/`DELETE /api/chats/<id>` | Open a chat, rename it (`{ title }`), or delete it                                                                         |
 | `GET /api/usage?days=7\|30\|90`        | Tokens per day for Claude and embeddings, per-model totals, cost estimate                                                  |
 | `GET /api/health`                      | Status pill: where it runs, models, index size, uptime, answer timings                                                     |
-| `GET /api/status`                      | Number of indexed chunks                                                                                                   |
+| `GET /api/status`                      | Indexed chunks and notes in the vault (`{ chunks, notes }`); no notes shows the onboarding                                 |
 
 ## Known limits
 

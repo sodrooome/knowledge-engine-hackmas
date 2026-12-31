@@ -137,8 +137,12 @@ test("suggestions are built from note headings", async () => {
 });
 
 describe("notes", () => {
-  test("an empty index reports zero chunks", async () => {
-    assert.deepEqual(await (await api("/api/status")).json(), { chunks: 0 });
+  test("status counts index chunks and vault notes separately", async () => {
+    // The seeded vault isn't indexed: 3 notes (.obsidian is skipped), 0 chunks.
+    assert.deepEqual(await (await api("/api/status")).json(), {
+      chunks: 0,
+      notes: 3,
+    });
     assert.deepEqual(await (await api("/api/notes")).json(), { notes: [] });
   });
 
@@ -149,8 +153,11 @@ describe("notes", () => {
     assert.equal(uploaded.path, "uploads/fresh.md");
     assert.equal(uploaded.replaced, false);
     assert.ok(uploaded.chunks >= 1);
-    const { chunks } = await (await api("/api/status")).json();
+    const { chunks, notes: noteCount } = await (
+      await api("/api/status")
+    ).json();
     assert.equal(chunks, uploaded.chunks);
+    assert.equal(noteCount, 4, "the 3 seeded notes plus the upload");
 
     const { notes } = await (await api("/api/notes")).json();
     assert.deepEqual(
@@ -172,7 +179,10 @@ describe("notes", () => {
 
     res = await api("/api/notes/fresh.md", { method: "DELETE" });
     assert.deepEqual(await res.json(), { name: "fresh.md", deleted: true });
-    assert.equal((await (await api("/api/status")).json()).chunks, 0);
+    assert.deepEqual(await (await api("/api/status")).json(), {
+      chunks: 0,
+      notes: 3,
+    });
     assert.equal((await api("/api/notes/fresh.md")).status, 404);
     assert.equal(
       (await api("/api/notes/fresh.md", { method: "DELETE" })).status,
@@ -380,6 +390,13 @@ describe("ask", () => {
     assert.equal(events[1].type, "sources");
     assert.equal(events[1].sources[0].n, 1);
     assert.equal(events[1].sources[0].path, "uploads/consistency.md");
+    for (const source of events[1].sources)
+      assert.equal(typeof source.distance, "number", "for closest-first order");
+    const request0 = upstream.claudeRequests.at(-1);
+    assert.ok(
+      !JSON.stringify(request0.messages).includes("distance"),
+      "the distance is for the browser, not Claude",
+    );
     assert.equal(
       events
         .filter((e) => e.type === "text")
@@ -455,6 +472,20 @@ describe("ask", () => {
       request.tools.map((t) => t.name),
       ["search_notes", "read_note", "ask_user"],
     );
+  });
+
+  test("a whole note read in thinker mode has no distance (listed last)", async () => {
+    const { events } = await ask(
+      app.url,
+      [{ role: "user", content: "READ_NOTE b" }],
+      "thinker",
+    );
+    const read = events
+      .filter((e) => e.type === "sources")
+      .flatMap((e) => e.sources)
+      .find((s) => s.heading === "(whole note)");
+    assert.equal(read.path, "b.md");
+    assert.equal(read.distance, undefined);
   });
 
   test("ask_user is ignored in default mode", async () => {
