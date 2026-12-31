@@ -53,7 +53,9 @@ function addSources(box, newSources) {
   let list = box.querySelector(".source-list");
   if (!list) {
     list = el("ol", "source-list");
-    box.append(el("div", "sources-label", "Sources"), list);
+    const label = el("div", "sources-label", "Sources");
+    label.append(el("span", "sources-hint", "Sorted by information proximity"));
+    box.append(label, list);
   }
   for (const source of newSources) {
     const row = el("button", "source");
@@ -72,9 +74,20 @@ function addSources(box, newSources) {
     );
     row.onclick = () => showPassage(source, row);
     const li = el("li");
+    li.dataset.distance = source.distance ?? Infinity; // whole notes read by Claude go last
     li.append(row);
     list.append(li);
   }
+}
+
+/** Closest matches first; the [n] numbers stay as cited. Stable, so ties keep their order. */
+function sortSources(box) {
+  const list = box.querySelector(".source-list");
+  if (!list) return;
+  const rows = [...list.children].sort(
+    (a, b) => Number(a.dataset.distance) - Number(b.dataset.distance),
+  );
+  list.append(...rows);
 }
 
 /** After the answer finishes, fade sources it never cited. */
@@ -192,6 +205,7 @@ async function restoreChat(id) {
     view.status.remove();
     turn.steps.forEach(view.addStep);
     addSources(view.sourcesBox, turn.sources);
+    sortSources(view.sourcesBox);
     if (turn.answer) {
       renderAnswer(view.textNode, turn.answer, turn.sources, view.sourcesBox);
       markUncited(view.sourcesBox, turn.answer);
@@ -292,6 +306,7 @@ async function submit(question) {
   }
   status.remove();
   if (text) markUncited(sourcesBox, text);
+  sortSources(sourcesBox);
   sourcesBox.hidden = false; // also after Stop or an error, to show what was found
   sourcesBox.classList.add("revealed");
   scrollToEnd();

@@ -438,7 +438,7 @@ async function searchNotes(runtime, query, sources, seen) {
   const hits = await runtime.store.search([...vector], TOP_K);
   const fresh = [];
   const repeats = [];
-  for (const { chunk } of hits) {
+  for (const { chunk, distance } of hits) {
     if (seen.has(chunk.id)) {
       repeats.push(seen.get(chunk.id));
       continue;
@@ -450,6 +450,7 @@ async function searchNotes(runtime, query, sources, seen) {
       startLine: chunk.location.startLine,
       endLine: chunk.location.endLine,
       text: chunk.text,
+      distance, // cosine distance to the query; the client lists closest first
     };
     seen.set(chunk.id, source.n);
     sources.push(source);

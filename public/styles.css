@@ -709,6 +709,12 @@ header nav {
   font: 700 1.05rem var(--headerFont);
   text-transform: lowercase;
 }
+.sources-hint {
+  margin-left: 0.6rem;
+  color: var(--gray);
+  font: 400 0.8rem var(--bodyFont);
+  text-transform: none;
+}
 .source-list {
   list-style: none;
   margin: 0;
