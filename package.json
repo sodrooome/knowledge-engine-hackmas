@@ -1,6 +1,6 @@
 {
   "name": "knowledge-engine-hackmas",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Personal agent over an Obsidian vault, running on a Fly.io Sprite (Hack-mas 2026)",
   "scripts": {
     "index": "node --env-file=.env node_modules/knowledge-engine/dist/index-cli.js",

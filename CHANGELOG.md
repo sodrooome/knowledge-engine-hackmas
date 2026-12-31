@@ -4,12 +4,26 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-31
+
 ### Added
 
-- **Landing page:** an FAQ section.
+- **Landing page:**
+  - an FAQ section
+  - a footer with GitHub and Claude icons
+
+### Changed
+
+- **Sources sorted by information proximity:** the Sources list now puts the closest matches first, with a grey "Sorted by information proximity" note beside the title. Before, Thinker mode's follow-up searches and whole-note reads were added to the end, so the closest match could land last. The `[n]` numbers stay as cited. Whole notes read by Claude go after the search matches. Chats saved before this keep their original order.
+- **Formatted passages:** the passage panel shows a source or uploaded note as formatted Markdown (headings, lists, code, tables) instead of raw text.
+- **Smoother sidebar:** hiding or showing the chat sidebar slides it in or out while the chat widens, instead of jumping. The phone drawer's dim background fades. Reduced-motion settings turn the animation off.
+- **README:** a hand-drawn architecture diagram (`docs/architecture.png`) replaces the Mermaid chart, and a CI badge.
+- **Landing page repositioned:** the hero, "Why this one" cards, and two new FAQ answers pitch it as a second brain that lives on your Sprite, for people who want answers checkable to the line. One FAQ answer compares it honestly with Claude Projects, NotebookLM, and Obsidian plugins.
+- **Landing page:** the preview drawing shows the sorted Sources and a formatted passage. The features and FAQ text mention source order, chat history, and usage counts.
 
 ### Fixed
 
+- **First run with an empty vault:** the onboarding steps now show whenever the vault has no notes, even if an older index is still on disk (for example after `make demo`). With notes, the "try asking" questions show instead, built from your newest notes. The fixed sample questions are gone. `GET /api/status` now also returns `notes`, the number of notes in the vault.
 - **Landing page:** the hero had no side padding on phones.
 
 ## [0.2.0] - 2026-12-31
@@ -114,7 +128,8 @@ First release, built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/): a pers
 - Changing the embedding model starts a new, empty index.
 - Running `make index` after editing a note keeps the old version's index entries (a `knowledge-engine` bug). Uploads aren't affected.
 
-[Unreleased]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.1.0...v0.1.1
