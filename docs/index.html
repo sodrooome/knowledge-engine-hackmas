@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>knowledge.engine · a personal agent for your Obsidian vault</title>
+    <title>knowledge.engine · a second brain that lives on your Sprite</title>
     <meta
       name="description"
       content="A personal agent that answers questions from your own Obsidian notes, with citations and a link graph. Runs on a Fly.io Sprite. Built for Fly.io Hack-mas 2026."
@@ -320,6 +320,18 @@
         padding-top: 0.9rem;
         border-top: 1px dashed var(--lightgray);
       }
+      .mock-sources-label {
+        grid-column: 1 / -1;
+        color: var(--secondary);
+        font: 700 0.95rem var(--headerFont);
+        text-transform: lowercase;
+      }
+      .mock-sources-label span {
+        margin-left: 0.4rem;
+        color: var(--gray);
+        font: 400 0.7rem var(--bodyFont);
+        text-transform: none;
+      }
       .mock-source {
         padding: 0.4rem 0.6rem;
         border: 1.5px solid var(--lightgray);
@@ -363,14 +375,18 @@
         stroke: var(--surface);
         stroke-width: 3px;
       }
-      .mock-panel pre {
-        margin: 0;
+      .mock-passage {
         padding: 0.75rem;
-        white-space: pre-wrap;
         border: 1.5px solid var(--dark);
         border-radius: var(--r);
         background: var(--surface);
-        font: 0.72rem/1.6 var(--codeFont);
+        font-size: 0.78rem;
+        line-height: 1.6;
+      }
+      .mock-passage b {
+        display: block;
+        color: var(--dark);
+        font: 800 1rem var(--headerFont);
       }
 
       /* features, steps */
@@ -588,7 +604,7 @@
           ></a
         >
         <h1>
-          A personal agent for your
+          A second brain that lives on
           <span class="brushed"
             ><svg
               class="brush"
@@ -606,14 +622,15 @@
               <path
                 d="M6 10 C 40 4, 90 7, 130 5 S 185 3, 196 8 C 199 20, 195 34, 198 46 C 196 54, 190 56, 160 55 C 120 53, 80 57, 40 55 S 8 57, 4 52 C 1 40, 5 26, 2 16 C 2 12, 3 11, 6 10 Z"
               /></svg
-            >second brain</span
+            >your Sprite</span
           >.
         </h1>
         <p>
-          Ask questions about your own Obsidian notes. Claude searches your
-          vault, answers with citations to the exact passages, and shows how
-          your notes link together. It runs on a Fly.io Sprite, and every Claude
-          call goes through a Sprites connector.
+          For people who keep a real Markdown vault and want answers they can
+          check, down to the line. Claude searches your notes like a researcher
+          and cites the exact passages. It all runs on your own Fly.io Sprite,
+          always on, with no API key on the machine: every Claude call goes
+          through the Sprites connector.
         </p>
         <div class="actions">
           <a
@@ -651,6 +668,9 @@
                 consistency choice in CAP<sup>[2]</sup>.
               </p>
               <div class="mock-sources">
+                <div class="mock-sources-label">
+                  Sources<span>Sorted by information proximity</span>
+                </div>
                 <div class="mock-source on">
                   <b>Consensus with Raft.md</b>Why majorities · L18–22
                 </div>
@@ -677,8 +697,10 @@
                 <text x="55" y="117" text-anchor="middle">#algorithms</text>
                 <text x="120" y="85" text-anchor="middle">Raft</text>
               </svg>
-              <pre>
-Any two majorities overlap in at least one node, so a new leader always knows every committed entry.</pre>
+              <div class="mock-passage">
+                <b>Why majorities</b>Any two majorities overlap in at least one
+                node, so a new leader always knows every committed entry.
+              </div>
             </div>
           </div>
         </div>
@@ -687,43 +709,44 @@ Any two majorities overlap in at least one node, so a new leader always knows ev
       <section id="features" aria-labelledby="features-title">
         <div class="wrap">
           <div class="label">features</div>
-          <h2 id="features-title">What it does</h2>
+          <h2 id="features-title">Why this one</h2>
           <div class="grid">
             <div class="card">
-              <h3>Searches like an agent</h3>
+              <h3>Answers you can check</h3>
               <p>
-                It searches once, then Claude can run follow-up searches on its
-                own when the first excerpts aren't enough.
+                Every claim points to a <code>[n]</code> source: file, heading,
+                and line numbers, one click away, closest matches first. A link
+                graph shows how the cited notes connect.
               </p>
             </div>
             <div class="card">
-              <h3>Cites every claim</h3>
+              <h3>Searches like a researcher</h3>
               <p>
-                Answers point to <code>[n]</code> sources. Click one to read the
-                exact passage, with its file, heading, and line numbers.
+                When the first excerpts aren't enough, Claude searches again on
+                its own. Thinker mode reads whole notes, follows links, and can
+                ask you a clarifying question.
               </p>
             </div>
             <div class="card">
-              <h3>Shows the links</h3>
+              <h3>Lives on your Sprite</h3>
               <p>
-                An Obsidian-style graph of each cited note:
-                <code>[[wikilinks]]</code>, backlinks, and <code>#tags</code>,
-                fullscreen with a click.
+                A supervised service on a Fly.io Sprite: always on, open from
+                any device, not tied to one laptop or one app.
               </p>
             </div>
             <div class="card">
-              <h3>Your notes, right away</h3>
+              <h3>No API key on the machine</h3>
               <p>
-                Upload or drag in <code>.md</code> files. They're indexed in
-                seconds, and you can view or delete them anytime.
+                Claude calls go through the Sprites Anthropic connector, so the
+                Sprite never holds an Anthropic key.
               </p>
             </div>
             <div class="card">
-              <h3>Runs on a Sprite</h3>
+              <h3>Your vault stays yours</h3>
               <p>
-                The app is a supervised service on a Fly.io Sprite. Claude calls
-                go through the Sprites Anthropic connector, so no API key lives
-                on the machine.
+                Notes, index, chats, and profile are plain files on the Sprite's
+                disk. No account, no third-party database, no copy to re-upload
+                when your notes change.
               </p>
             </div>
             <div class="card">
@@ -852,11 +875,33 @@ flowchart TB
               </p>
             </details>
             <details name="faq">
+              <summary>
+                Why not Claude Projects, NotebookLM, or an Obsidian plugin?
+              </summary>
+              <p>
+                If you want answers from a few documents, use those: they're
+                more polished. This is for a vault you keep growing, where you
+                want each claim tied to an exact passage, an agent that searches
+                more than once, and the whole thing running on your own Sprite
+                instead of someone else's service.
+              </p>
+            </details>
+            <details name="faq">
+              <summary>Why a Fly.io Sprite?</summary>
+              <p>
+                A Sprite is a persistent machine that stays on, so your second
+                brain is reachable from anywhere and your index survives
+                restarts. The Sprites connector calls Claude for it, so no API
+                key lives on the box, and Claude Code on the same Sprite can
+                search your notes too.
+              </p>
+            </details>
+            <details name="faq">
               <summary>Where does my data live?</summary>
               <p>
                 On your Sprite's disk (or your laptop): your notes, the LanceDB
-                index, and your profile. There's no third-party database and no
-                account.
+                index, your profile, your chat history, and token counts for the
+                usage page. There's no third-party database and no account.
               </p>
             </details>
             <details name="faq">
