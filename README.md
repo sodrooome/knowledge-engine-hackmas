@@ -13,9 +13,11 @@ A personal agent for your Obsidian vault: ask a question, and Claude answers fro
 - **Notes:** upload (via **+** or drag in) `.md` files, then view or delete them. They're searchable right away.
 - **Profile**: name, photo, about you, and how you organize your vault, which the agent uses to personalize answers. It can also store your own embedding key (BYOK). The key is checked before it's saved and never sent back to the browser.
 - **Status pill:** shows whether the app is on a Sprite, with a panel for models, index size, uptime, and recent answer times (timings only).
+- **Chat history:** chats are saved on the server and listed in a left sidebar by day. Reopen, rename, or delete them, and a reload keeps your place (`/?chat=<id>`).
+- **Usage** (`/usage`, from the profile page): Claude and embedding tokens per day as charts, with totals, an estimated Claude cost, and a per-model table. Counts only, never content.
 - **Command palette** (`Ctrl/⌘ + K`): switch mode, upload, open notes or the graph, toggle theme, or type a question and ask it.
 - **Live graph:** the fullscreen graph settles with animation, and you can drag nodes.
-- **Festive mode** (🎄 in the header): snow and a Hack-mas sticker. Off by default.
+- **Themes:** the header button cycles light, dark, and festive (dark with snow and a Hack-mas sticker).
 - **Onboarding** when the index is empty, a stop button, Markdown answers, and dark mode.
 - **Terminal agent:** Claude Code on the Sprite gets the same search as an MCP tool.
 
@@ -85,34 +87,42 @@ make demo        # indexes demo-vault/ and serves http://localhost:3000
 
 See `.env.example`.
 
-| Variable                                  | What it does                                                             |
-| ----------------------------------------- | ------------------------------------------------------------------------ |
-| `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY` | Sprite only: the connector URL and the placeholder key `sprites`         |
-| `EMBEDDING_API_KEY`                       | OpenRouter key (required)                                                |
-| `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`   | Default: OpenRouter with `google/gemini-embedding-001`                   |
-| `LANCEDB_PATH`                            | Index location, for example: `./data/lancedb`                            |
-| `VAULT_PATH`                              | Vault folder (default `./vault`). Uploads go to `$VAULT_PATH/uploads/`   |
-| `PROFILE_PATH`                            | Profile file (default `./data/profile.json`, readable only by its owner) |
-| `NODE_ENV`, `LOG_LEVEL`                   | `production` logs JSON lines. Levels: `debug`, `info`, `warn`, `error`   |
+| Variable                                  | What it does                                                                  |
+| ----------------------------------------- | ----------------------------------------------------------------------------- |
+| `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY` | Sprite only: the connector URL and the placeholder key `sprites`              |
+| `EMBEDDING_API_KEY`                       | OpenRouter key (required)                                                     |
+| `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`   | Default: OpenRouter with `google/gemini-embedding-001`                        |
+| `LANCEDB_PATH`                            | Index location, for example: `./data/lancedb`                                 |
+| `VAULT_PATH`                              | Vault folder (default `./vault`). Uploads go to `$VAULT_PATH/uploads/`        |
+| `PROFILE_PATH`                            | Profile file (default `./data/profile.json`, readable only by its owner)      |
+| `USAGE_PATH`                              | Usage counts (default `usage.json` next to the profile)                       |
+| `CHATS_PATH`                              | Chat history folder (default `chats/` next to the profile), one file per chat |
+| `NODE_ENV`, `LOG_LEVEL`                   | `production` logs JSON lines. Levels: `debug`, `info`, `warn`, `error`        |
 
 Run `make` to list all targets (`index`, `query`, `serve`, `demo`, `agent`, `check`, `format`, `service-*`). Logs never include question text, note contents, or keys.
 
 ## API
 
-| Method & path                    | Purpose                                                                                                                    |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/ask`                  | Ask. Body `{ history, mode }`. Streams NDJSON: `sources`, `search`, `read`, `thinking`, `clarify`, `text`, `error`, `done` |
-| `GET`/`POST /api/notes`          | List uploaded notes, or upload `{ name, content }`                                                                         |
-| `GET`/`DELETE /api/notes/<name>` | Read a note, or delete it and its index entries                                                                            |
-| `GET /api/graph?path=&depth=`    | Link graph of a vault note (depth 1 or 2)                                                                                  |
-| `GET /api/suggestions`           | Example questions from recent note titles                                                                                  |
-| `GET`/`PUT /api/profile`         | Read or save the profile (the key comes back only as `…abcd`)                                                              |
-| `GET /api/health`                | Status pill: where it runs, models, index size, uptime, answer timings                                                     |
-| `GET /api/status`                | Number of indexed chunks                                                                                                   |
+| Method & path                          | Purpose                                                                                                                    |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/ask`                        | Ask. Body `{ history, mode }`. Streams NDJSON: `sources`, `search`, `read`, `thinking`, `clarify`, `text`, `error`, `done` |
+| `GET`/`POST /api/notes`                | List uploaded notes, or upload `{ name, content }`                                                                         |
+| `GET`/`DELETE /api/notes/<name>`       | Read a note, or delete it and its index entries                                                                            |
+| `GET /api/graph?path=&depth=`          | Link graph of a vault note (depth 1 or 2)                                                                                  |
+| `GET /api/suggestions`                 | Example questions from recent note titles                                                                                  |
+| `GET`/`PUT /api/profile`               | Read or save the profile (the key comes back only as `…abcd`)                                                              |
+| `GET /api/chats`                       | Saved chats for the sidebar, newest first                                                                                  |
+| `GET`/`PATCH`/`DELETE /api/chats/<id>` | Open a chat, rename it (`{ title }`), or delete it                                                                         |
+| `GET /api/usage?days=7\|30\|90`        | Tokens per day for Claude and embeddings, per-model totals, cost estimate                                                  |
+| `GET /api/health`                      | Status pill: where it runs, models, index size, uptime, answer timings                                                     |
+| `GET /api/status`                      | Number of indexed chunks                                                                                                   |
 
 ## Known limits
 
 - No built-in login: keep the Sprite URL private.
+- Claude only: answers come from Claude Opus 5.6 through the Sprites connector, and the chat model or provider can't be changed yet. Only the embedding provider is configurable.
+- Long chats keep only their last 14 turns as context, so Claude forgets earlier parts of a very long conversation. Start a new chat for a new topic.
+- Usage counts are partial: embedding tokens are estimated (about 4 characters per token), and `make index` runs outside the server, so it isn't counted.
 - Embeddings still use a key on the machine: `.env`, or your own key in `data/profile.json` (not encrypted).
 - Changing the embedding model starts a new, empty index. Re-upload or re-index your notes.
 - Running `make index` after editing a note keeps the old version's entries (a `knowledge-engine` bug). Uploads aren't affected.
