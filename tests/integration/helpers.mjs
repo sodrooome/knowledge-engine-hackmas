@@ -70,7 +70,8 @@ export const ANSWER_AFTER_SEARCH = "After searching again: see [1].";
 /**
  * Fake embeddings (OpenAI-shaped /embeddings) and fake Claude (/v1/messages, streamed).
  * Claude's reply depends on the question: "SEARCH_MORE" -> search_notes call,
- * "ASK_ME" -> ask_user call, "FAIL" -> HTTP 400, anything else -> ANSWER.
+ * "ASK_ME" -> ask_user call, "READ_NOTE" -> read_note call for b.md, "FAIL" -> HTTP 400,
+ * anything else -> ANSWER.
  */
 export async function startUpstream() {
   const claudeRequests = [];
@@ -115,6 +116,11 @@ export async function startUpstream() {
           claudeEvents({
             tool: { name: "search_notes", input: { query: "more detail" } },
           }),
+        );
+      if (question.includes("READ_NOTE"))
+        return sse(
+          res,
+          claudeEvents({ tool: { name: "read_note", input: { note: "b" } } }),
         );
       if (question.includes("ASK_ME"))
         return sse(
