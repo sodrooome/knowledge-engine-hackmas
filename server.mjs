@@ -3,11 +3,18 @@
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
-import { readdirSync, readFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import {
   mkdir,
   readFile,
   readdir,
+  rename,
   stat,
   unlink,
   writeFile,
@@ -88,6 +95,17 @@ try {
 }
 
 // Chat history: one JSON file per conversation, next to the profile (same disk, same privacy).
+/**
+ * Write JSON via a temp file and a rename, so a crash mid-write never leaves a cut-off
+ * file behind (the profile holds the BYOK key; a chat holds the whole conversation).
+ */
+async function writeJsonAtomic(path, value, space) {
+  await mkdir(dirname(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.tmp`;
+  await writeFile(tmp, JSON.stringify(value, null, space), { mode: 0o600 });
+  await rename(tmp, path);
+}
+
 const CHATS_DIR = resolve(
   process.env.CHATS_PATH ?? join(dirname(PROFILE_PATH), "chats"),
 );
@@ -95,13 +113,26 @@ const CHAT_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const chatFile = (id) => join(CHATS_DIR, `${id}.json`);
 const readChat = async (id) => JSON.parse(await readFile(chatFile(id), "utf8"));
-async function writeChat(chat) {
-  await mkdir(CHATS_DIR, { recursive: true });
-  await writeFile(chatFile(chat.id), JSON.stringify(chat), { mode: 0o600 });
+const writeChat = (chat) => writeJsonAtomic(chatFile(chat.id), chat);
+
+/**
+ * Run read-modify-write steps on one chat one at a time, so two answers finishing together
+ * (two tabs) or a rename during an answer can't overwrite each other's change.
+ */
+const chatQueues = new Map();
+function withChat(id, fn) {
+  const run = (chatQueues.get(id) ?? Promise.resolve()).then(fn);
+  const settled = run.catch(() => {});
+  chatQueues.set(id, settled);
+  settled.then(() => {
+    if (chatQueues.get(id) === settled) chatQueues.delete(id);
+  });
+  return run;
 }
 
 /** Append one finished turn; the first turn creates the chat, titled by its question. */
-async function saveTurn(id, turn) {
+const saveTurn = (id, turn) => withChat(id, () => appendTurn(id, turn));
+async function appendTurn(id, turn) {
   const chat = await readChat(id).catch((err) => {
     if (err.code !== "ENOENT") throw err;
     return {
@@ -160,18 +191,38 @@ try {
     log.warn("usage file unreadable, starting over", { err });
 }
 let usageTimer;
-/** ponytail: writes at most every 2 s, so a crash can lose the last 2 s of counts. */
+/**
+ * Writes at most every 2 s; a stop or restart (SIGTERM/SIGINT) flushes pending counts.
+ * ponytail: a hard crash can still lose the last 2 s of counts.
+ */
 function saveUsageSoon() {
   usageTimer ??= setTimeout(async () => {
     usageTimer = undefined;
     try {
-      await mkdir(dirname(USAGE_PATH), { recursive: true });
-      await writeFile(USAGE_PATH, JSON.stringify(usage), { mode: 0o600 });
+      await writeJsonAtomic(USAGE_PATH, usage);
     } catch (err) {
       log.error("usage save failed", { err });
     }
   }, 2000);
 }
+function flushUsageSync() {
+  if (!usageTimer) return;
+  clearTimeout(usageTimer);
+  usageTimer = undefined;
+  mkdirSync(dirname(USAGE_PATH), { recursive: true });
+  const tmp = `${USAGE_PATH}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(usage), { mode: 0o600 });
+  renameSync(tmp, USAGE_PATH);
+}
+for (const signal of ["SIGTERM", "SIGINT"])
+  process.once(signal, () => {
+    try {
+      flushUsageSync();
+    } catch (err) {
+      log.error("usage save failed", { err });
+    }
+    process.exit(0);
+  });
 function addUsage(kind, model, counts) {
   const day = new Date().toISOString().slice(0, 10);
   const byModel = ((usage.days[day] ??= {})[kind] ??= {});
@@ -1124,9 +1175,11 @@ async function handleChat(req, res, rlog, id) {
       const title = typeof body?.title === "string" ? body.title.trim() : "";
       if (!title || title.length > 120)
         throw new HttpError(400, "A title needs 1 to 120 characters.");
-      const chat = await readChat(id);
-      chat.title = title;
-      await writeChat(chat);
+      await withChat(id, async () => {
+        const chat = await readChat(id);
+        chat.title = title;
+        await writeChat(chat);
+      });
       return sendJson(res, 200, { id, title });
     }
   } catch (err) {
@@ -1320,10 +1373,7 @@ async function handleProfile(req, res, rlog) {
     avatar: body.avatar,
     embedding,
   };
-  await mkdir(dirname(PROFILE_PATH), { recursive: true });
-  await writeFile(PROFILE_PATH, JSON.stringify(profile, null, 2), {
-    mode: 0o600,
-  });
+  await writeJsonAtomic(PROFILE_PATH, profile, 2);
   if (next) {
     runtimePromise = Promise.resolve(next); // new provider (and per-model table) from now on
     log.info("embedding settings changed", {

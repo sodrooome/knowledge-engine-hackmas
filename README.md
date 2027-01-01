@@ -2,7 +2,7 @@
 
 [![Built for Fly.io Hack-mas 2026](https://img.shields.io/badge/Built%20for-Fly.io%20Hack--mas%202026-5046e4?logo=flydotio&logoColor=white)](https://fly.io/hackmas/) [![Runs on a Fly.io Sprite](https://img.shields.io/badge/Runs%20on-Sprites-996bec?logo=flydotio&logoColor=white)](https://fly.io/sprites/) [![CI](https://github.com/sodrooome/knowledge-engine-hackmas/actions/workflows/ci.yml/badge.svg)](https://github.com/sodrooome/knowledge-engine-hackmas/actions/workflows/ci.yml)
 
-A personal agent for your Obsidian vault: ask a question, and Claude answers from your own notes with citations you can click. It runs on a [Fly.io Sprite](https://fly.io/sprites/), and every Claude call goes through a Sprites connector. Built for [Hack-mas 2026](https://fly.io/hackmas/).
+A second brain that lives on your own [Fly.io Sprite](https://fly.io/sprites/). It's for people who keep a real Markdown vault and want answers they can check, down to the line: Claude searches your notes like a researcher and cites the exact passages. The app is always on, and every Claude call goes through the Sprites connector, so no Anthropic key lives on the machine. Built for [Hack-mas 2026](https://fly.io/hackmas/).
 
 ## Features
 
@@ -11,14 +11,15 @@ A personal agent for your Obsidian vault: ask a question, and Claude answers fro
 - **Citations:** answers cite your own notes as sources, listed closest match first. Click one to see the passage, formatted like the note, with its file, heading, and lines.
 - **Link graph (experimental):** an Obsidian-style graph of each cited note, with links, backlinks, and tags.
 - **Notes:** upload (via **+** or drag in) `.md` files, then view or delete them. They're searchable right away.
-- **Profile**: name, photo, about you, and how you organize your vault, which the agent uses to personalize answers. It can also store your own embedding key (BYOK). The key is checked before it's saved and never sent back to the browser.
+- **Profile:** name, photo, about you, and how you organize your vault, which the agent uses to personalize answers. It can also store your own embedding key (BYOK). The key is checked before it's saved and never sent back to the browser.
 - **Status pill:** shows whether the app is on a Sprite, with a panel for models, index size, uptime, and recent answer times (timings only).
-- **Chat history:** chats are saved on the server and listed in a left sidebar by day. Reopen, rename, or delete them, and a reload keeps your place (`/?chat=<id>`). The sidebar slides away when you don't need it.
-- **Usage** (`/usage`, from the profile page): Claude and embedding tokens per day as charts, with totals, an estimated Claude cost, and a per-model table. Counts only, never content.
+- **Chat history:** chats are saved on the server and listed in a left sidebar by day. Reopen, rename, or delete them, and a reload keeps your place. The sidebar slides away when you don't need it.
+- **Usage** (from the account menu at the bottom of the sidebar): Claude and embedding tokens per day as charts, with totals, an estimated Claude cost, and a per-model table. Counts only, never content.
 - **Command palette** (`Ctrl/⌘ + K`): switch mode, upload, open notes or the graph, toggle theme, or type a question and ask it.
 - **Live graph:** the fullscreen graph settles with animation, and you can drag nodes.
 - **Themes:** the header button cycles light, dark, and festive (dark with snow and a Hack-mas sticker).
-- **Onboarding** when the index is empty, a stop button, Markdown answers, and dark mode.
+- **Onboarding:** first-run steps while the vault has no notes; once it has some, "try asking" suggests questions from your newest notes.
+- **Also:** a Stop button and Markdown answers (tables, code, lists).
 - **Terminal agent:** Claude Code on the Sprite gets the same search as an MCP tool.
 
 **Built on:** [`knowledge-engine`](https://github.com/sodrooome/knowledge-engine), my own CLI personal agent, which provides the parsing, chunking, embeddings, LanceDB storage, and MCP tool. It has no interface of its own, so this project adds one, along with a more complete set of features.
@@ -50,7 +51,7 @@ After pulling new code, run `make install && make service-restart`.
 The connector only works inside the Sprite, so locally use your own Claude credentials:
 
 ```bash
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+ant auth login   # or set ANTHROPIC_API_KEY
 grep -v '^ANTHROPIC_' .env | sed 's/^NODE_ENV=.*/NODE_ENV=development/' > .env.local
 make demo        # indexes demo-vault/ and serves http://localhost:3000
 ```
@@ -59,7 +60,7 @@ make demo        # indexes demo-vault/ and serves http://localhost:3000
 
 ## Configuration
 
-See `.env.example`.
+Set these before you run the app. `.env.example` lists them with comments, so copying it to `.env` (or `.env.local`) is the quickest start.
 
 | Variable                                  | What it does                                                                  |
 | ----------------------------------------- | ----------------------------------------------------------------------------- |
@@ -77,21 +78,23 @@ Run `make` to list all targets (`index`, `query`, `serve`, `demo`, `agent`, `che
 
 ## API
 
-| Method & path                          | Purpose                                                                                                                    |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/ask`                        | Ask. Body `{ history, mode }`. Streams NDJSON: `sources`, `search`, `read`, `thinking`, `clarify`, `text`, `error`, `done` |
-| `GET`/`POST /api/notes`                | List uploaded notes, or upload `{ name, content }`                                                                         |
-| `GET`/`DELETE /api/notes/<name>`       | Read a note, or delete it and its index entries                                                                            |
-| `GET /api/graph?path=&depth=`          | Link graph of a vault note (depth 1 or 2)                                                                                  |
-| `GET /api/suggestions`                 | Example questions from recent note titles                                                                                  |
-| `GET`/`PUT /api/profile`               | Read or save the profile (the key comes back only as `…abcd`)                                                              |
-| `GET /api/chats`                       | Saved chats for the sidebar, newest first                                                                                  |
-| `GET`/`PATCH`/`DELETE /api/chats/<id>` | Open a chat, rename it (`{ title }`), or delete it                                                                         |
-| `GET /api/usage?days=7\|30\|90`        | Tokens per day for Claude and embeddings, per-model totals, cost estimate                                                  |
-| `GET /api/health`                      | Status pill: where it runs, models, index size, uptime, answer timings                                                     |
-| `GET /api/status`                      | Indexed chunks and notes in the vault (`{ chunks, notes }`); no notes shows the onboarding                                 |
+| Method & path                          | Purpose                                                                                                                                     |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/ask`                        | Ask. Body `{ history, mode, chatId? }`. Streams NDJSON: `chat`, `sources`, `search`, `read`, `thinking`, `clarify`, `text`, `error`, `done` |
+| `GET`/`POST /api/notes`                | List uploaded notes, or upload `{ name, content }`                                                                                          |
+| `GET`/`DELETE /api/notes/<name>`       | Read a note, or delete it and its index entries                                                                                             |
+| `GET /api/graph?path=&depth=`          | Link graph of a vault note (depth 1 or 2)                                                                                                   |
+| `GET /api/suggestions`                 | Example questions from recent note titles                                                                                                   |
+| `GET`/`PUT /api/profile`               | Read or save the profile (the key comes back only as `…abcd`)                                                                               |
+| `GET /api/chats`                       | Saved chats for the sidebar, newest first                                                                                                   |
+| `GET`/`PATCH`/`DELETE /api/chats/<id>` | Open a chat, rename it (`{ title }`), or delete it                                                                                          |
+| `GET /api/usage?days=7\|30\|90`        | Tokens per day for Claude and embeddings, per-model totals, cost estimate                                                                   |
+| `GET /api/health`                      | Status pill: where it runs, models, index size, uptime, answer timings                                                                      |
+| `GET /api/status`                      | Indexed chunks and notes in the vault (`{ chunks, notes }`); no notes shows the onboarding                                                  |
 
 ## Known limits
+
+Known limitations, missing features, and open bugs:
 
 - No built-in login: keep the Sprite URL private.
 - Claude only: answers come from Claude Opus 5.6 through the Sprites connector, and the chat model or provider can't be changed yet. Only the embedding provider is configurable.
@@ -100,3 +103,7 @@ Run `make` to list all targets (`index`, `query`, `serve`, `demo`, `agent`, `che
 - Embeddings still use a key on the machine: `.env`, or your own key in `data/profile.json` (not encrypted).
 - Changing the embedding model starts a new, empty index. Re-upload or re-index your notes.
 - Running `make index` after editing a note keeps the old version's entries (a `knowledge-engine` bug). Uploads aren't affected.
+
+## Contributing and license
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT License](LICENSE).

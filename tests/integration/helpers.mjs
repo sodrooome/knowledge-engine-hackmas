@@ -204,12 +204,13 @@ export async function startApp(upstreamUrl, vaultFiles = {}) {
     vault,
     profilePath: env.PROFILE_PATH,
     output: () => output,
-    async stop() {
+    /** Stops with SIGTERM, like a service restart. `keep` leaves the temp dir to inspect. */
+    async stop({ keep = false } = {}) {
       child.kill();
       await new Promise((r) =>
         child.exitCode !== null ? r() : child.once("exit", r),
       );
-      await rm(dir, { recursive: true, force: true });
+      if (!keep) await rm(dir, { recursive: true, force: true });
     },
   };
 }

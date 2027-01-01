@@ -4,6 +4,24 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.2.2] - 2027-01-01
+
+### Fixed
+
+- **Chats could lose a turn:** two answers finishing at the same time in one chat (say, in two tabs), or a rename during an answer, could overwrite each other's change. Changes to one chat now happen one at a time.
+- **Cut-off files after a crash:** chats, the profile (which can hold your embedding key), and usage counts are written to a temporary file and then renamed, so a crash mid-write can't leave a broken file.
+- **Cancel looked selected in dialogs:** a confirm dialog focuses Cancel when it opens, and focus used the hover fill, so Cancel showed pink with dark text. Buttons now fill only on hover or keyboard focus, and the dialog's Cancel fills white instead of pink, so it never competes with the red Delete.
+- **Usage lost on restart:** stopping or restarting the server (for example, a Sprite service restart) now writes the counts from the last 2 seconds instead of dropping them.
+
+### Changed
+
+- **README:** the intro matches the landing page's pitch.
+- **Landing page:** a new demo GIF showing the current app.
+
+### Added
+
+- `LICENSE` (MIT) and `CONTRIBUTING.md` with setup, conventions, and checks.
+
 ## [0.2.1] - 2026-12-31
 
 ### Added
@@ -128,7 +146,8 @@ First release, built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/): a pers
 - Changing the embedding model starts a new, empty index.
 - Running `make index` after editing a note keeps the old version's index entries (a `knowledge-engine` bug). Uploads aren't affected.
 
-[Unreleased]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/sodrooome/knowledge-engine-hackmas/compare/v0.1.1...v0.1.2
