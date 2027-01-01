@@ -2,7 +2,7 @@
 // embedding + Claude services (see helpers.mjs). Tests run in order and share one server.
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { readdir, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import {
   ANSWER,
@@ -601,6 +601,28 @@ describe("chat history", () => {
     );
   });
 
+  test("answers finishing together in one chat both keep their turn", async () => {
+    const first = await ask(app.url, [user("First at once")]);
+    const chatId = first.events[0].id;
+    const history = (q) => [
+      user("First at once"),
+      { role: "assistant", content: ANSWER },
+      user(q),
+    ];
+    await Promise.all([
+      ask(app.url, history("Second at once"), undefined, chatId),
+      ask(app.url, history("Third at once"), undefined, chatId),
+    ]);
+    const chat = await (await api(`/api/chats/${chatId}`)).json();
+    assert.deepEqual(chat.turns.map((t) => t.question).sort(), [
+      "First at once",
+      "Second at once",
+      "Third at once",
+    ]);
+    const files = await readdir(join(app.dir, "data", "chats"));
+    assert.ok(!files.some((f) => f.endsWith(".tmp")), "no temp files left");
+  });
+
   test("delete removes the chat and its file", async () => {
     const res = await api(`/api/chats/${id}`, { method: "DELETE" });
     assert.deepEqual(await res.json(), { id, deleted: true });
@@ -652,6 +674,22 @@ describe("usage", () => {
         30,
         q,
       );
+  });
+
+  test("a stop or restart writes pending counts to disk", async () => {
+    // A separate app: stopping the shared one would end the other tests.
+    const other = await startApp(upstream.url);
+    try {
+      await ask(other.url, [{ role: "user", content: "Count me" }]);
+      await other.stop({ keep: true }); // SIGTERM, before the 2 s save timer
+      const saved = JSON.parse(
+        await readFile(join(other.dir, "data", "usage.json"), "utf8"),
+      );
+      const today = new Date().toISOString().slice(0, 10);
+      assert.equal(saved.days[today].claude["claude-opus-5-6"].requests, 1);
+    } finally {
+      await other.stop(); // already stopped: just removes the temp dir
+    }
   });
 
   test("serves the usage page", async () => {
