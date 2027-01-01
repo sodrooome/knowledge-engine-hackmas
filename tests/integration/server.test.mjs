@@ -700,6 +700,8 @@ describe("usage", () => {
 });
 
 test("health reports where it runs and recent timings, without secrets", async () => {
+  // Make the newest answer a failed one here, so the test doesn't depend on which test ran last.
+  await ask(app.url, [{ role: "user", content: "FAIL for health" }]);
   const res = await api("/api/health");
   assert.equal(res.status, 200);
   const text = await res.text();
