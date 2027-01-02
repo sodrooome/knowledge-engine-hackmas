@@ -4,6 +4,21 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.2.3] - 2027-01-02
+
+### Fixed
+
+- **Graph node tooltips:** hovering a node in the link graph showed the browser's plain tooltip. It now uses the app's own tooltip.
+- **Tooltips in dialogs:** the app's tooltip showed behind modal dialogs such as the fullscreen graph. It now shows inside the open dialog.
+- **Phone layout:**
+  - the chat area was only 70% of the screen height, so the composer floated mid-screen and the "try asking" questions were pushed out of view. It now fills the screen, with the composer at the bottom.
+  - the chat, profile and usage links in the header overlapped the wordmark on the profile and usage pages. They're hidden on phones. Profile and Usage are in the sidebar's account menu, and the wordmark goes back to chat.
+  - the profile photo's "?" help was cut off at the screen's right edge. It now opens to the left of the "?".
+
+### Added
+
+- **End-to-end tests** (`e2e/`, TypeScript and Playwright): the essential desktop flows, from the intro and onboarding to asking, citations, the sidebar, the theme and tooltips. Offline: the API is mocked in the browser. Run them with `make e2e` (first time: `make e2e-install`).
+
 ## [0.2.2] - 2027-01-01
 
 ### Fixed
