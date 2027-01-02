@@ -1677,9 +1677,9 @@ body.page-profile {
 .help-tip {
   position: absolute;
   bottom: calc(100% + 8px);
-  left: 50%;
+  right: -8px; /* opens leftward from the "?": centred, it ran off a phone screen's right edge */
   z-index: 5;
-  width: 15rem;
+  width: min(15rem, calc(100vw - 2rem));
   padding: 0.55rem 0.7rem;
   border: 1.5px solid var(--dark);
   border-radius: var(--r);
@@ -1690,7 +1690,7 @@ body.page-profile {
   text-align: left;
   opacity: 0;
   visibility: hidden;
-  transform: translate(-50%, 4px);
+  transform: translateY(4px);
   transition:
     opacity 0.15s,
     transform 0.15s,
@@ -1700,7 +1700,7 @@ body.page-profile {
 .help:focus-visible .help-tip {
   opacity: 1;
   visibility: visible;
-  transform: translate(-50%, 0);
+  transform: none;
 }
 
 /* embedding: test connection */
