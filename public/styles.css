@@ -1438,7 +1438,11 @@ dialog.confirm {
     height: auto;
   }
   main {
-    height: 70vh;
+    height: 100dvh; /* composer at the bottom of the screen; the passage panel stacks below */
+  }
+  /* no room beside the wordmark: the sidebar's account menu has Profile and Usage */
+  header nav .nav-link:not(.icon-link) {
+    display: none;
   }
   aside {
     height: auto;
