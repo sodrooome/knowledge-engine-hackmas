@@ -16,6 +16,9 @@ function show(target) {
     target.scrollWidth <= target.clientWidth
   )
     return hide();
+  // a modal dialog sits in the top layer, above anything in <body>: show the tip inside it
+  const layer = target.closest("dialog[open]") ?? document.body;
+  if (tip.parentNode !== layer) layer.append(tip);
   tip.textContent = target.dataset.tip;
   tip.hidden = false;
   const r = target.getBoundingClientRect();

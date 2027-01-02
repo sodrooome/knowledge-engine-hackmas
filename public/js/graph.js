@@ -113,9 +113,7 @@ function draw(
     });
     const r = isCenter ? 9 : node.type === "tag" ? 4 : 6;
     g.append(svgEl("circle", { r }));
-    const name = svgEl("title", {});
-    name.textContent = node.type === "note" ? node.id : node.label;
-    g.append(name);
+    g.dataset.tip = node.type === "note" ? node.id : node.label;
     if (labels === "all" || isCenter) {
       const text = svgEl("text", { y: r + 13, "text-anchor": "middle" });
       text.textContent =
