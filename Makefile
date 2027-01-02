@@ -7,10 +7,10 @@ KE       := node --env-file=$(ENV_FILE) node_modules/knowledge-engine/dist
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install check test test-unit test-integration format format-check env index query serve demo agent service-register service-status service-logs service-restart
+.PHONY: help install check test test-unit test-integration e2e e2e-install format format-check env index query serve demo agent service-register service-status service-logs service-restart
 
 help: ## List targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
 	@echo "  env file: $(ENV_FILE)"
 
 install: ## Install dependencies from the lockfile
@@ -28,6 +28,12 @@ test-unit: ## Unit tests only
 
 test-integration: ## Integration tests only: the real server on a temp vault and index
 	npm run test:integration
+
+e2e-install: ## Install the end-to-end test dependencies and Chromium
+	cd e2e && npm ci && npx playwright install chromium
+
+e2e: ## End-to-end browser tests (desktop, offline: the API is mocked in the browser)
+	cd e2e && npx playwright test
 
 format: ## Format all files with Prettier
 	npx prettier --write .
